@@ -24,7 +24,7 @@ function pedir({ puerto = PUERTO, metodo = 'GET', ruta, cabeceras = {}, cuerpo }
 
 const hijo = spawn(process.execPath, ['src/main.js'], {
   cwd: new URL('..', import.meta.url),
-  env: { ...process.env, LASMOIRAS_DATOS: datos, LASMOIRAS_HOOK_TOKEN: TOKEN, LASMOIRAS_PUERTO: String(PUERTO), LASMOIRAS_SIN_ADB: '1' },
+  env: { ...process.env, LASMOIRAS_DATOS: datos, LASMOIRAS_HOOK_TOKEN: TOKEN, LASMOIRAS_PUERTO: String(PUERTO), LASMOIRAS_SIN_ADB: '1', LASMOIRAS_SIN_MUESTREO: '1' },
   stdio: ['ignore', 'pipe', 'pipe']
 });
 let salida = ''; hijo.stdout.on('data', (c) => { salida += c; }); hijo.stderr.on('data', (c) => { salida += c; });

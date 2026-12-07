@@ -69,7 +69,7 @@ function reloj() { $('#hora').textContent = hhmm(new Date()); }
 
 function metricas() {
   const m = demo.pc; const dl = $('#metricas'); dl.replaceChildren();
-  const fmt = (v) => (v == null ? '–' : v.toLocaleString('es-AR'));
+  const fmt = (v) => (v == null ? '–' : (Math.round(v * 10) / 10).toLocaleString('es-AR', { maximumFractionDigits: v >= 10 ? 0 : 1 }));
   [['CPU', fmt(m.cpu), '%'], ['RAM', fmt(m.ram), '%'], ['GPU', fmt(m.gpu), '%'], ['RED', fmt(m.red), 'MB/s']].forEach(([k, v, u]) => {
     const d = el('div'); d.append(el('dt', null, k)); const dd = el('dd'); dd.append(String(v)); dd.append(el('small', null, u)); d.append(dd); dl.append(d);
   });
@@ -258,7 +258,15 @@ function vigilar() {
   if (vigilando) return; vigilando = true;
   const vuelta = async () => {
     const r = await Moiras.api('GET', '/api/v1/estado');
-    if (r.status === 200) conexion(true);
+    if (r.status === 200) {
+      conexion(true);
+      const pc = r.datos && r.datos.pc;
+      if (pc) {
+        demo.pc = { cpu: pc.cpu, ram: pc.ram, gpu: pc.gpu, red: pc.red };
+        demo.discos = (pc.discos || []).map((d) => [d.unidad, Math.round(d.porcentaje)]);
+        metricas();
+      }
+    }
     else if (r.status === 401) { vigilando = false; await Moiras.olvidar(); pantallaEmparejar(); avisar('Este teléfono ya no está autorizado'); return; }
     else conexion(false);
     setTimeout(vuelta, 2000);
