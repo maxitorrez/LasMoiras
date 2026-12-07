@@ -1,0 +1,233 @@
+'use strict';
+// Prototipo navegable de Láquesis (E3). Todos los datos son de demostración.
+// Estados forzables por URL: ?estado=vacio | sin-conexion | emparejar | permiso | permiso-alto
+
+const params = new URLSearchParams(location.search);
+const ESTADO = params.get('estado') || '';
+const SVG = 'http://www.w3.org/2000/svg';
+if (params.has('quieto')) document.documentElement.classList.add('quieto');
+
+const demo = {
+  pc: { cpu: 34, ram: 61, gpu: 12, red: 2.1 },
+  discos: [['C', 80], ['P', 41], ['E', 12]],
+  sesiones: [
+    { id: 's1', proyecto: 'LasMoiras', estado: 'espera', detalle: 'te espera', tiempo: '0:12', subagentes: [
+      { tipo: 'general', estado: 'hecho', tarea: 'Preparar la rama para subir', resumen: 'Rama lista: 3 commits nuevos', t: '1:30' } ] },
+    { id: 's2', proyecto: 'Hefesto', estado: 'trabajando', detalle: 'trabajando', tiempo: '4:05', subagentes: [
+      { tipo: 'Explore', estado: 'hecho', tarea: 'Buscar dónde se arma el guardián', resumen: 'Encontré 3 archivos: guardian.py, presencia.ts y aplicar.ps1', t: '0:48' },
+      { tipo: 'general', estado: 'corriendo', tarea: 'Revisar las pruebas de presencia', resumen: '', t: '1:12' },
+      { tipo: 'Plan', estado: 'corriendo', tarea: 'Plan para G5', resumen: '', t: '0:20' } ] },
+    { id: 's3', proyecto: 'Margen360', estado: 'termino', detalle: 'terminó', tiempo: '25:10', subagentes: [
+      { tipo: 'general', estado: 'hecho', tarea: 'Correr el pre-push', resumen: '728 pruebas en verde', t: '3:02' } ] },
+    { id: 's4', proyecto: 'ProyectoHades', estado: 'fallo', detalle: 'falló', tiempo: '9:40', subagentes: [
+      { tipo: 'Explore', estado: 'mal', tarea: 'Medir la voz', resumen: 'Se cortó: tiempo agotado', t: '0:05' } ] },
+    { id: 's5', proyecto: 'PanelAres', estado: 'trabajando', detalle: 'trabajando', tiempo: '0:40', subagentes: [] }
+  ],
+  acciones: [
+    { id: 'media.play', etiqueta: 'Play/pausa', icono: 'i-play' },
+    { id: 'media.sig', etiqueta: 'Siguiente', icono: 'i-sig' },
+    { id: 'vol.menos', etiqueta: 'Volumen −', icono: 'i-vol-menos' },
+    { id: 'vol.mas', etiqueta: 'Volumen +', icono: 'i-vol-mas' },
+    { id: 'mic', etiqueta: 'Silenciar mic', icono: 'i-mic', alterna: true },
+    { id: 'web', etiqueta: 'Navegador', icono: 'i-web', falla: true }
+  ],
+  desarrollos: [
+    { id: 'LasMoiras', estado: 'E3 · diseño', fecha: 'hoy', servidor: false },
+    { id: 'Hefesto', estado: 'G4 · prueba del Señor', fecha: '30 nov', servidor: false },
+    { id: 'PanelAres', estado: 'API de datos', fecha: '27 nov', servidor: 'localhost:5320' },
+    { id: 'ProyectoHades', estado: 'fase 7 · voz', fecha: '18 nov', servidor: 'localhost:5180' }
+  ],
+  // Los permisos salen siempre de la sesión que te espera (hilo índigo)
+  permisos: [
+    { sesion: 's1', herramienta: 'Bash', que: 'Correr las pruebas', cmd: 'npm test', riesgo: null },
+    { sesion: 's1', herramienta: 'Bash', que: 'Subir la rama main a GitHub', cmd: 'git push origin main', riesgo: 'publica cambios en GitHub' }
+  ]
+};
+if (ESTADO === 'vacio') { demo.sesiones = []; demo.desarrollos = []; }
+if (ESTADO === 'permiso-alto') demo.permisos = [demo.permisos[1]];
+
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const svgUse = (id, cls) => { const s = document.createElementNS(SVG, 'svg'); s.setAttribute('class', cls || 'ico'); s.setAttribute('aria-hidden', 'true'); const u = document.createElementNS(SVG, 'use'); u.setAttribute('href', '#' + id); s.append(u); return s; };
+const icono = (id) => svgUse(id, 'ico');
+const sesionPorId = (id) => demo.sesiones.find((s) => s.id === id);
+
+function avisar(texto) {
+  const a = $('#aviso'); a.textContent = texto; a.hidden = false;
+  clearTimeout(avisar.t); avisar.t = setTimeout(() => { a.hidden = true; }, 2200);
+}
+const hhmm = (d) => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+function reloj() { $('#hora').textContent = hhmm(new Date()); }
+
+function metricas() {
+  const m = demo.pc; const dl = $('#metricas'); dl.replaceChildren();
+  [['CPU', m.cpu, '%'], ['RAM', m.ram, '%'], ['GPU', m.gpu, '%'], ['RED', m.red.toLocaleString('es-AR'), 'MB/s']].forEach(([k, v, u]) => {
+    const d = el('div'); d.append(el('dt', null, k)); const dd = el('dd'); dd.append(String(v)); dd.append(el('small', null, u)); d.append(dd); dl.append(d);
+  });
+  const p = $('#discos'); p.replaceChildren('DISCOS ');
+  demo.discos.forEach(([u, v], i) => { p.append(el('b', null, u + ' ' + v + '%')); if (i < demo.discos.length - 1) p.append(' · '); });
+}
+
+function acciones() {
+  const c = $('#acciones'); c.replaceChildren();
+  demo.acciones.forEach((a) => {
+    const b = el('button', 'accion'); b.append(icono(a.icono), el('span', null, a.etiqueta));
+    b.addEventListener('click', () => {
+      if (navigator.vibrate) navigator.vibrate(20);
+      if (a.falla) { b.classList.add('error'); avisar('No se pudo: el navegador no respondió'); setTimeout(() => b.classList.remove('error'), 2000); return; }
+      if (a.alterna) { const on = b.classList.toggle('activa'); b.lastChild.textContent = on ? 'Mic silenciado' : 'Silenciar mic'; b.setAttribute('aria-pressed', on); return; }
+      avisar(a.etiqueta + ': hecho');
+    });
+    c.append(b);
+  });
+}
+
+// Una pasada de trama: la hebra entra por debajo de la urdimbre y sale por encima
+function trama(sa, i) {
+  const t = el('span', 'trama' + (sa.estado === 'hecho' ? ' hecha' : sa.estado === 'mal' ? ' mal' : ''));
+  t.style.top = (16 + i * 30) + 'px'; t.style.animationDelay = (i * 120) + 'ms';
+  // 60 px de hebra horizontal: la mitad izquierda pasa por debajo (se corta antes del hilo, que se ve encima)
+  // y la derecha arranca antes del hilo y lo cruza por encima.
+  const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 60 14'); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<path class="bajo" d="M1 9 C12 9 18 8 26 7.5" fill="none" stroke-width="3" stroke-linecap="round"/>' +
+                '<path class="sobre" d="M27 7 C36 6.5 46 5 59 5" fill="none" stroke-width="3.5" stroke-linecap="round"/>';
+  t.append(s, el('span', null, sa.tipo));
+  return t;
+}
+
+function hilos(contenedor, max) {
+  contenedor.replaceChildren();
+  if (!demo.sesiones.length) {
+    const v = el('div', 'telar-vacio'); const n = el('div', 'nudos'); for (let i = 0; i < 4; i++) n.append(el('span'));
+    v.append(n, el('p', null, 'Claude en reposo: no hay sesiones abiertas. Cuando abras una, su hilo cuelga de acá.'));
+    contenedor.append(v); return;
+  }
+  demo.sesiones.slice(0, max).forEach((s) => {
+    const h = el('button', 'hilo ' + s.estado); h.setAttribute('aria-label', `${s.proyecto}: ${s.detalle}, ${s.tiempo}`);
+    const u = el('span', 'urdimbre'); u.append(el('span', 'tramo'));
+    // terminó: la pesa cuelga del nudo de remate; falló: la pesa cayó y descansa en el suelo del telar
+    let pesaAbajo = el('span', 'pesa');
+    if (s.estado === 'termino') { u.append(svgUse('nudo', 'remate'), el('span', 'pesa')); pesaAbajo = el('span', 'pesa hueco'); }
+    if (s.estado === 'fallo') { u.append(svgUse('hebras', 'remate')); pesaAbajo.classList.add('caida'); }
+    s.subagentes.slice(0, 4).forEach((sa, i) => u.append(trama(sa, i)));
+    h.append(u, pesaAbajo, el('h3', null, s.proyecto), el('span', 'estado', `${s.detalle} · ${s.tiempo}`));
+    h.addEventListener('click', () => sesion(s));
+    contenedor.append(h);
+  });
+  $('.punto').hidden = !demo.sesiones.some((s) => s.estado === 'espera');
+}
+
+function listaSubagentes(s) {
+  const lista = el('div', 'lista');
+  if (!s.subagentes.length) lista.append(el('p', 'vacio', 'Esta sesión no lanzó subagentes.'));
+  s.subagentes.forEach((sa) => {
+    const f = el('div', 'sub');
+    const st = { hecho: 'terminó', corriendo: 'corriendo', mal: 'falló' }[sa.estado];
+    f.append(el('b', null, sa.tipo), el('span', 'st ' + sa.estado, st), el('p', null, sa.resumen || sa.tarea), el('span', 't', sa.t));
+    lista.append(f);
+  });
+  return lista;
+}
+
+function sesion(s) {
+  const v = $('#vista-sesion'); v.replaceChildren();
+  const cab = el('div', 'cabeza');
+  const vol = el('button', 'volver'); vol.append(icono('i-volver'), 'Volver'); vol.addEventListener('click', () => mostrar(ultimaPestana));
+  cab.append(vol, el('h2', null, s.proyecto), el('p', 'estado', `${s.detalle} · ${s.tiempo}`));
+  v.append(cab, listaSubagentes(s)); mostrar('sesion');
+}
+
+// Notebook: al lado del telar, la sesión que te espera (o la primera que trabaja)
+function panelSesion() {
+  const p = $('#panel-sesion'); p.replaceChildren();
+  const s = demo.sesiones.find((x) => x.estado === 'espera') || demo.sesiones.find((x) => x.estado === 'trabajando');
+  if (s) p.append(el('h2', null, s.proyecto), el('p', 'estado', `${s.detalle} · ${s.tiempo}`), listaSubagentes(s));
+  else p.append(el('p', 'vacio', 'Ninguna sesión te espera.'));
+  // Debajo: todas las sesiones, de un vistazo
+  const todas = el('div', 'todas'); todas.append(el('h3', null, 'Todas las sesiones'));
+  const ul = el('ul');
+  demo.sesiones.forEach((x) => {
+    const li = el('li', x.estado); li.append(el('span', 'nom', x.proyecto), el('span', 'st', x.detalle), el('span', 't', x.tiempo));
+    li.addEventListener('click', () => sesion(x)); ul.append(li);
+  });
+  todas.append(ul); p.append(todas);
+}
+
+function desarrollos() {
+  const ul = $('#lista-des'); ul.replaceChildren();
+  if (!demo.desarrollos.length) { ul.append(el('li', 'vacio', 'No hay desarrollos en curso en P:\\Desarrollos. Un proyecto aparece cuando tiene resumen/RESUMEN.md.')); return; }
+  demo.desarrollos.forEach((d) => {
+    const li = el('li', 'des'); const b = el('button'); b.setAttribute('aria-expanded', 'false');
+    const izq = el('span'); izq.append(el('span', 'nom', d.id), el('br'), el('span', 'info', d.estado)); b.append(izq, el('span', 'info', d.fecha));
+    const bot = el('div', 'botones'); bot.hidden = true;
+    const accionDes = (txt, ic, fin) => { const x = el('button', 'boton'); x.append(icono(ic), txt); x.addEventListener('click', () => { avisar('Abriendo en la PC…'); setTimeout(() => avisar(fin), 1200); }); return x; };
+    bot.append(accionDes('Claude Code', 'i-claude', 'Listo: Claude Code abierto'), accionDes('VS Code', 'i-code', 'Listo: VS Code abierto'));
+    if (d.servidor) bot.append(accionDes('Servidor', 'i-server', 'Listo: ' + d.servidor));
+    b.addEventListener('click', () => { const abierto = bot.hidden; bot.hidden = !abierto; b.setAttribute('aria-expanded', String(abierto)); });
+    li.append(b, bot); ul.append(li);
+  });
+}
+
+let ultimaPestana = 'inicio';
+function mostrar(vista) {
+  document.querySelectorAll('.vista').forEach((v) => { v.hidden = v.id !== 'vista-' + vista; });
+  document.querySelectorAll('[role=tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.vista === vista)));
+  if (vista !== 'sesion') ultimaPestana = vista;
+}
+document.querySelectorAll('[role=tab]').forEach((t) => t.addEventListener('click', () => mostrar(t.dataset.vista)));
+
+// Átropos: cola de permisos, doble toque en riesgo alto, vencimiento a 120 s (BR-004, BR-005)
+let cola = [], restante = 0, tic = null, confirmando = null;
+function abrirPermisos(lista) { cola = lista.slice(); if (cola.length) pintarPermiso(); }
+function pintarPermiso() {
+  const p = cola[0]; const s = sesionPorId(p.sesion); const d = $('#atropos');
+  $('#at-cola').textContent = cola.length > 1 ? `1 de ${cola.length}` : '';
+  const donde = $('#at-donde'); donde.replaceChildren(s.proyecto + ' ', el('span', null, `· ${p.herramienta} · el hilo que te espera`));
+  $('#at-que').textContent = p.que;
+  $('#at-cmd').textContent = p.cmd;
+  $('#at-riesgo').hidden = !p.riesgo; $('#at-riesgo-txt').textContent = p.riesgo ? 'Riesgo alto: ' + p.riesgo : '';
+  const ap = $('#at-aprobar'); ap.textContent = 'Aprobar'; ap.classList.remove('confirmar'); clearTimeout(confirmando);
+  restante = 120; pie(); clearInterval(tic); tic = setInterval(() => { restante--; pie(); if (restante <= 0) cerrarPermiso('Decidí en la terminal'); }, 1000);
+  if (!d.open) d.showModal();
+  $('#at-titulo').focus();
+  if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+}
+function pie() { const m = Math.floor(restante / 60), s = String(restante % 60).padStart(2, '0'); $('#at-pie').textContent = `Si no respondés, decide la terminal (${m}:${s})`; }
+function cerrarPermiso(msj) {
+  clearInterval(tic); cola.shift(); avisar(msj);
+  if (cola.length) pintarPermiso(); else $('#atropos').close();
+}
+$('#at-denegar').addEventListener('click', () => cerrarPermiso('Denegado'));
+$('#at-aprobar').addEventListener('click', (e) => {
+  const b = e.currentTarget; const p = cola[0];
+  if (p.riesgo && !b.classList.contains('confirmar')) {
+    b.classList.add('confirmar'); b.textContent = 'Confirmar (5 s)';
+    confirmando = setTimeout(() => { b.classList.remove('confirmar'); b.textContent = 'Aprobar'; }, 5000); return;
+  }
+  cerrarPermiso('Aprobado');
+});
+$('#atropos').addEventListener('cancel', (e) => e.preventDefault());
+
+// Emparejar (SCR-001)
+$('#emp-boton').addEventListener('click', () => {
+  $('#emp-codigo').hidden = false; $('#emp-codigo').textContent = '482 913';
+  $('#emp-texto').textContent = 'Confirmá este código en la ventana que se abrió en la PC.';
+  $('#emp-boton').disabled = true;
+  setTimeout(() => {
+    document.querySelector('.pestanas').hidden = false; $('#conexion').textContent = 'PC conectada'; $('#conexion').classList.remove('caida');
+    mostrar('inicio'); avisar('Emparejado: moto e22');
+  }, 2500);
+});
+
+reloj(); setInterval(reloj, 15000);
+metricas(); acciones(); hilos($('#telar-inicio'), 5); hilos($('#telar-claude'), 6); desarrollos(); panelSesion();
+if (ESTADO === 'emparejar') {
+  mostrar('emparejar'); document.querySelector('.pestanas').hidden = true;
+  $('#conexion').textContent = 'Sin emparejar'; $('#conexion').classList.add('caida');
+}
+if (ESTADO === 'sin-conexion') {
+  document.body.classList.add('sin-conexion'); $('#franja').hidden = false;
+  $('#ultimo').textContent = hhmm(new Date(Date.now() - 3 * 60000));
+  $('#conexion').textContent = 'Sin conexión'; $('#conexion').classList.add('caida');
+}
+if (ESTADO === 'permiso' || ESTADO === 'permiso-alto') setTimeout(() => abrirPermisos(demo.permisos), 300);

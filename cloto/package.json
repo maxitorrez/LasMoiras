@@ -1,0 +1,12 @@
+{
+  "name": "cloto",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Las Moiras — agente de la PC (Cloto). Sin dependencias.",
+  "type": "module",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "test": "node --test --test-timeout=5000 test/",
+    "start": "node src/main.js"
+  }
+}

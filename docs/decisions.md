@@ -1,0 +1,61 @@
+# Decisiones y supuestos
+
+## D-001 — Proyecto propio, no fork de PhoneBox (2026-12-07)
+- **Decisión:** construir de cero; PhoneBox solo como referencia de funciones.
+- **Alternativas:** instalar PhoneBox (`irm … | iex`); hacer fork del código MIT.
+- **Motivo:** sus binarios no están firmados ni certificados; el instalador ejecuta lo que haya en `main`; el Señor quiere controlar todo el código. Un fork arrastra 1.000+ commits y 155 widgets que no se usarían.
+- **Aprobó:** el Señor.
+
+## D-002 — Opción A con B en mente (2026-12-07)
+- **Decisión:** producto independiente; la arquitectura debe admitir más de una pantalla cliente (moto e22 primero, notebook de Hefesto después).
+- **Aprobó:** el Señor.
+
+## D-003 — Nombres de las piezas (2026-12-07)
+- **Decisión:** Cloto = agente en la PC; Láquesis = panel en el teléfono; Átropos = control (aprobar, denegar, cortar).
+- **Aprobó:** el Señor.
+
+## D-004 — MVP ampliado (2026-12-07)
+- **Decisión:** entran al MVP el panel de subagentes de Claude Code, el aviso de permiso pendiente en el teléfono y un botón «Desarrollos en curso» que abre cualquier proyecto en curso del vault.
+- **Aprobó:** el Señor.
+
+## ADRs de E2 (aprobados por el Señor el 2026-12-07)
+
+### ADR-001 — Cloto en Node 26 sin dependencias, monolito modular
+- Alternativas: Node 26 / .NET 10 (lo usa PhoneBox; SDK instalado por Margen360) / Python.
+- Criterios: experiencia (PanelAres, HADES y Hefesto son Node) · mantenimiento (cero dependencias npm, `node:test`) · seguridad (sin cadena de suministro) · costo 0.
+- Decisión: Node 26. Revisar si hace falta acceso a APIs de Windows que Node no cubra (se resuelve con ayudantes PowerShell fijos).
+
+### ADR-002 — Reutilizar PanelAres copiando módulos, no llamándolo
+- Alternativas: (a) Cloto consume la API de PanelAres en 5320; (b) portar `metricas`, `resumen`, `proyectos`, `servicios` con sus pruebas; (c) fusionar los proyectos.
+- Decisión: (b). Motivo: productos separados (regla del ciclo), PanelAres está en pausa y no debe ser requisito para que el panel ande; el código es chico y probado. Consecuencia: duplicación consciente; anotar el commit de origen.
+
+### ADR-003 — Láquesis: APK Kotlin mínimo con WebView e interfaz web empaquetada
+- Alternativas: PWA en Chrome (sin arranque solo ni recuperación del renderizador) / app nativa Compose (dos interfaces para el punto B) / Flutter (más pesado para un MT6765) / navegador kiosco de terceros (no firmado por nosotros: descartado por D-001).
+- Decisión: Kotlin + WebView; interfaz HTML/CSS/JS sin framework, reutilizable en la notebook (punto B).
+- Consecuencia: instalar en la PC Android SDK command-line tools (platform 35, build-tools) y Gradle; Java 23 ya está. Requiere aprobación del Señor.
+
+### ADR-004 — Transporte: USB con `adb reverse`, HTTP en loopback, sin TLS
+- Alternativas: TLS con certificado fijado sobre el túnel / Wi-Fi HTTPS emparejado / Bluetooth.
+- Decisión: HTTP sobre el túnel de adb. Motivo: el tráfico no sale de la PC ni del cable; TLS no protege de un programa local (que es la amenaza real, cubierta por la credencial). Wi-Fi con TLS queda para una versión posterior. Revisar en E4.
+
+### ADR-005 — Credenciales: una por dispositivo + una de hooks
+- Decisión: credencial aleatoria de 256 bits; en la PC solo su SHA-256; en el teléfono cifrada con Android Keystore. Token de hooks en variable de entorno de usuario `LASMOIRAS_HOOK_TOKEN`, válido solo para `/hooks/v1/*`. Emparejamiento aprobado únicamente en una ventana de Windows que abre Cloto.
+
+### ADR-006 — Integración con Claude Code por hooks `http`
+- Alternativas: hooks `command` (un proceso por evento) / leer transcripciones (formato interno, R-07).
+- Decisión: hooks `http` en `~/.claude/settings.json` con `allowedEnvVars`. Si Cloto no está, el hook falla sin bloquear y todo sigue como hoy.
+
+### ADR-007 — Sin base de datos
+- Decisión: JSON en `%LOCALAPPDATA%\LasMoiras\` y estado de sesiones en memoria. Motivo: un usuario, pocos registros, nada que consultar.
+
+### ADR-008 — Puerto 5330
+- Decisión: `127.0.0.1:5330`. Medido libre el 2026-12-07 (en uso: 5037 adb, 5040, 5190 HADES, 5320 PanelAres). Anotar en el inventario al construir.
+
+## D-005 — Cambios de E4 (2026-12-07, aprobados por el Señor)
+- BR-007: el comando del botón «Servidor» se registra y confirma en la PC; desaparece `.moiras.json` (T-07).
+- ADR-005 ampliado: desde el teléfono solo se responde `allow`/`deny`; Cloto nunca envía `updatedInput` ni `updatedPermissions` (T-09).
+- T-16 (depuración USB activa) aceptada formalmente.
+
+## Supuestos (no críticos, a confirmar)
+- S-001: el panel corre en la PC Windows 11 del Señor, que está prendida mientras trabaja.
+- S-002: ~~el teléfono queda fijo y enchufado~~ → confirmado por el Señor (2026-12-07).

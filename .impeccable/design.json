@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T00:00:00-03:00",
+  "title": "Design System: Las Moiras",
+  "extensions": {
+    "colorMeta": {
+      "lana-oscura": { "role": "neutral", "displayName": "Lana Oscura", "canonical": "oklch(20.8% 0.009 59)", "tonalRamp": ["oklch(15% 0.004 59)", "oklch(26% 0.005 59)", "oklch(37% 0.006 59)", "oklch(48% 0.008 59)", "oklch(59% 0.008 59)", "oklch(70% 0.007 59)", "oklch(82% 0.005 59)", "oklch(95% 0.004 59)"] },
+      "lana-oscura-2": { "role": "neutral", "displayName": "Lana Oscura Segunda", "canonical": "oklch(24.0% 0.013 62)", "tonalRamp": ["oklch(15% 0.006 62)", "oklch(26% 0.008 62)", "oklch(37% 0.010 62)", "oklch(48% 0.012 62)", "oklch(59% 0.012 62)", "oklch(70% 0.010 62)", "oklch(82% 0.008 62)", "oklch(95% 0.006 62)"] },
+      "linea": { "role": "neutral", "displayName": "Línea", "canonical": "oklch(32.3% 0.018 67)", "tonalRamp": ["oklch(15% 0.007 67)", "oklch(26% 0.010 67)", "oklch(37% 0.013 67)", "oklch(48% 0.016 67)", "oklch(59% 0.017 67)", "oklch(70% 0.014 67)", "oklch(82% 0.011 67)", "oklch(95% 0.007 67)"] },
+      "lana": { "role": "primary", "displayName": "Lana Cruda", "canonical": "oklch(89.8% 0.035 85)", "tonalRamp": ["oklch(15% 0.014 85)", "oklch(26% 0.020 85)", "oklch(37% 0.026 85)", "oklch(48% 0.031 85)", "oklch(59% 0.033 85)", "oklch(70% 0.027 85)", "oklch(82% 0.021 85)", "oklch(95% 0.014 85)"] },
+      "tenue": { "role": "neutral", "displayName": "Tenue", "canonical": "oklch(72.8% 0.035 79)", "tonalRamp": ["oklch(15% 0.015 79)", "oklch(26% 0.020 79)", "oklch(37% 0.026 79)", "oklch(48% 0.031 79)", "oklch(59% 0.033 79)", "oklch(70% 0.027 79)", "oklch(82% 0.021 79)", "oklch(95% 0.015 79)"] },
+      "oro": { "role": "secondary", "displayName": "Oro de Hilo Vivo", "canonical": "oklch(72.8% 0.138 90)", "tonalRamp": ["oklch(15% 0.058 90)", "oklch(26% 0.080 90)", "oklch(37% 0.102 90)", "oklch(48% 0.124 90)", "oklch(59% 0.130 90)", "oklch(70% 0.108 90)", "oklch(82% 0.084 90)", "oklch(95% 0.058 90)"] },
+      "oro-sombra": { "role": "secondary", "displayName": "Oro en Sombra", "canonical": "oklch(56.6% 0.107 91)", "tonalRamp": ["oklch(15% 0.045 91)", "oklch(26% 0.062 91)", "oklch(37% 0.079 91)", "oklch(48% 0.096 91)", "oklch(59% 0.101 91)", "oklch(70% 0.084 91)", "oklch(82% 0.065 91)", "oklch(95% 0.045 91)"] },
+      "indigo": { "role": "tertiary", "displayName": "Índigo de Espera", "canonical": "oklch(46.2% 0.071 256)", "tonalRamp": ["oklch(15% 0.030 256)", "oklch(26% 0.041 256)", "oklch(37% 0.053 256)", "oklch(48% 0.064 256)", "oklch(59% 0.067 256)", "oklch(70% 0.056 256)", "oklch(82% 0.043 256)", "oklch(95% 0.030 256)"] },
+      "indigo-texto": { "role": "tertiary", "displayName": "Índigo Legible", "canonical": "oklch(77.2% 0.058 256)", "tonalRamp": ["oklch(15% 0.024 256)", "oklch(26% 0.033 256)", "oklch(37% 0.043 256)", "oklch(48% 0.052 256)", "oklch(59% 0.055 256)", "oklch(70% 0.045 256)", "oklch(82% 0.035 256)", "oklch(95% 0.024 256)"] },
+      "barro": { "role": "neutral", "displayName": "Barro", "canonical": "oklch(49.3% 0.063 66)", "tonalRamp": ["oklch(15% 0.026 66)", "oklch(26% 0.036 66)", "oklch(37% 0.046 66)", "oklch(48% 0.056 66)", "oklch(59% 0.059 66)", "oklch(70% 0.049 66)", "oklch(82% 0.038 66)", "oklch(95% 0.026 66)"] },
+      "barro-claro": { "role": "neutral", "displayName": "Barro Claro", "canonical": "oklch(59.2% 0.070 67)", "tonalRamp": ["oklch(15% 0.029 67)", "oklch(26% 0.040 67)", "oklch(37% 0.051 67)", "oklch(48% 0.063 67)", "oklch(59% 0.066 67)", "oklch(70% 0.054 67)", "oklch(82% 0.042 67)", "oklch(95% 0.029 67)"] },
+      "gris-hilo": { "role": "neutral", "displayName": "Gris de Hilo", "canonical": "oklch(59.9% 0.030 78)", "tonalRamp": ["oklch(15% 0.013 78)", "oklch(26% 0.017 78)", "oklch(37% 0.022 78)", "oklch(48% 0.027 78)", "oklch(59% 0.028 78)", "oklch(70% 0.024 78)", "oklch(82% 0.018 78)", "oklch(95% 0.013 78)"] },
+      "granada": { "role": "tertiary", "displayName": "Granada de Hebra", "canonical": "oklch(60.7% 0.160 33)", "tonalRamp": ["oklch(15% 0.067 33)", "oklch(26% 0.092 33)", "oklch(37% 0.118 33)", "oklch(48% 0.143 33)", "oklch(59% 0.150 33)", "oklch(70% 0.125 33)", "oklch(82% 0.097 33)", "oklch(95% 0.067 33)"] },
+      "granada-texto": { "role": "tertiary", "displayName": "Granada Legible", "canonical": "oklch(71.5% 0.129 34)", "tonalRamp": ["oklch(15% 0.054 34)", "oklch(26% 0.075 34)", "oklch(37% 0.095 34)", "oklch(48% 0.116 34)", "oklch(59% 0.122 34)", "oklch(70% 0.101 34)", "oklch(82% 0.079 34)", "oklch(95% 0.054 34)"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Cifra", "purpose": "Métricas de CPU, RAM, GPU y red en la columna lateral; 48px en notebook." },
+      "headline": { "displayName": "Titular", "purpose": "Título de emparejar, hora del travesaño, título de sesión en el panel de notebook." },
+      "title": { "displayName": "Nombre", "purpose": "Nombre del proyecto bajo cada hilo (--nombre, 18px en notebook) y de cada desarrollo." },
+      "body": { "displayName": "Cuerpo", "purpose": "Texto corriente; 17px en notebook. Estados a 14px (--estado)." },
+      "label": { "displayName": "Rótulo", "purpose": "Rótulos de métricas con espaciado 0,14em." },
+      "mono": { "displayName": "Comando", "purpose": "El comando completo en Átropos." }
+    },
+    "shadows": [
+      { "name": "varilla", "value": "0 2px 4px #0008", "purpose": "Única sombra: la varilla de madera bajo el travesaño, de la que cuelgan los hilos." },
+      { "name": "velo-atropos", "value": "background: #000c (::backdrop)", "purpose": "Velo detrás del diálogo de permiso." }
+    ],
+    "motion": [
+      { "name": "t", "value": "200ms cubic-bezier(.16, 1, .3, 1)", "purpose": "Transición de borde y fondo en botones y acciones (--t)." },
+      { "name": "tension", "value": "2.4s ease-in-out infinite, scaleX(1.35) al 50%", "purpose": "Tensión leve del hilo que trabaja." },
+      { "name": "tejer", "value": "600ms cubic-bezier(.16, 1, .3, 1), clip-path de izquierda a derecha", "purpose": "La trama se teje al aparecer." },
+      { "name": "bajar", "value": "420ms cubic-bezier(.16, 1, .3, 1), scaleY desde 0", "purpose": "El hilo índigo baja en la franja de Átropos." },
+      { "name": "entrar", "value": "260ms cubic-bezier(.16, 1, .3, 1), fundido", "purpose": "Entrada del diálogo de Átropos." },
+      { "name": "reduced-motion", "value": "animation: none; transition: none", "purpose": "prefers-reduced-motion apaga todo el movimiento." }
+    ],
+    "breakpoints": [
+      { "name": "telefono", "value": "914x411 (base, horizontal)" },
+      { "name": "notebook", "value": "min-width: 1200px (1366x768, tres columnas)" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botón",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Botón plano de 48px con borde de línea; acciones secundarias y Denegar.",
+      "html": "<button class=\"ds-boton\"><svg class=\"ds-ico\" viewBox=\"0 0 24 24\"><path d=\"M9 7l-5 5 5 5M15 7l5 5-5 5\"/></svg>VS Code</button>",
+      "css": ".ds-boton { min-height: 48px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--linea, #3A322A); background: transparent; color: var(--lana, #E8DCC4); display: inline-flex; align-items: center; gap: 8px; font: 600 15px/1.35 system-ui, 'Segoe UI', Roboto, sans-serif; cursor: pointer; transition: border-color 200ms cubic-bezier(.16,1,.3,1), background 200ms cubic-bezier(.16,1,.3,1); } .ds-boton:hover { border-color: var(--tenue, #B3A58F); } .ds-boton:active { background: var(--lana-oscura-2, #241E19); } .ds-boton:focus-visible { outline: 2px solid var(--lana, #E8DCC4); outline-offset: 2px; } .ds-ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }"
+    },
+    {
+      "name": "Botón primario",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Lana cruda sobre lana oscura: la acción principal (Claude Code, Aprobar). Nunca oro.",
+      "html": "<button class=\"ds-boton-primario\">Aprobar</button>",
+      "css": ".ds-boton-primario { min-height: 48px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--lana, #E8DCC4); background: var(--lana, #E8DCC4); color: var(--lana-oscura, #1B1714); font: 600 15px/1.35 system-ui, 'Segoe UI', Roboto, sans-serif; cursor: pointer; } .ds-boton-primario:focus-visible { outline: 2px solid var(--lana, #E8DCC4); outline-offset: 2px; } .ds-boton-primario.confirmar { background: var(--granada-texto, #E8836C); border-color: var(--granada-texto, #E8836C); }"
+    },
+    {
+      "name": "Acción",
+      "kind": "card",
+      "refersTo": "action-tile",
+      "description": "Acción declarada de 52px en la grilla 2×3 de la columna lateral; activa y con error.",
+      "html": "<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px;width:252px\"><button class=\"ds-accion\"><svg class=\"ds-ico\" viewBox=\"0 0 24 24\"><path d=\"M8 5.5v13l10-6.5z\"/></svg>Reproducir</button><button class=\"ds-accion activa\"><svg class=\"ds-ico\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18\"/></svg>Web</button><button class=\"ds-accion error\"><svg class=\"ds-ico\" viewBox=\"0 0 24 24\"><path d=\"M12 3.5 2.5 20h19zM12 10v4.5M12 17.5v.01\"/></svg>Micrófono</button></div>",
+      "css": ".ds-accion { min-height: 52px; border: 1px solid var(--linea, #3A322A); border-radius: 10px; background: transparent; color: var(--lana, #E8DCC4); display: flex; align-items: center; gap: 7px; padding: 0 9px; font: 13px system-ui, 'Segoe UI', Roboto, sans-serif; text-align: left; cursor: pointer; transition: border-color 200ms cubic-bezier(.16,1,.3,1), background 200ms cubic-bezier(.16,1,.3,1); } .ds-accion:active { background: var(--lana-oscura-2, #241E19); } .ds-accion:focus-visible { outline: 2px solid var(--lana, #E8DCC4); outline-offset: 2px; } .ds-accion.activa { border-color: var(--lana, #E8DCC4); background: #2E2620; } .ds-accion.error { border-color: var(--granada, #D0563F); color: var(--granada-texto, #E8836C); } .ds-ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }"
+    },
+    {
+      "name": "Travesaño",
+      "kind": "nav",
+      "refersTo": "tab",
+      "description": "Barra superior de 48px con marca, pestañas, Demo, conexión y hora; la varilla de barro cuelga debajo.",
+      "html": "<header class=\"ds-travesano\"><span class=\"ds-marca\">Las Moiras</span><button class=\"ds-pestana\" aria-selected=\"true\">Inicio</button><button class=\"ds-pestana\">Claude<span class=\"ds-punto\"></span></button><button class=\"ds-pestana\">Desarrollos</button><span class=\"ds-demo\">Demo</span><span class=\"ds-hora\">14:32</span></header>",
+      "css": ".ds-travesano { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 16px; background: var(--lana-oscura-2, #241E19); color: var(--lana, #E8DCC4); position: relative; font: 15px/1.35 system-ui, 'Segoe UI', Roboto, sans-serif; } .ds-travesano::after { content: ''; position: absolute; left: 0; right: 0; bottom: -5px; height: 6px; border-radius: 3px; background: linear-gradient(var(--barro-claro, #9A7650), var(--barro, #7A5A3A)); box-shadow: 0 2px 4px #0008; } .ds-marca { font-size: 13px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; margin-right: 12px; } .ds-pestana { position: relative; min-height: 48px; padding: 0 16px; background: none; border: 0; color: var(--tenue, #B3A58F); font: 600 15px system-ui, 'Segoe UI', Roboto, sans-serif; cursor: pointer; } .ds-pestana:hover { color: var(--lana, #E8DCC4); } .ds-pestana:focus-visible { outline: 2px solid var(--lana, #E8DCC4); outline-offset: 2px; } .ds-pestana[aria-selected='true'] { color: var(--lana, #E8DCC4); } .ds-pestana[aria-selected='true']::after { content: ''; position: absolute; left: 16px; right: 16px; bottom: 6px; height: 2px; background: var(--lana, #E8DCC4); } .ds-punto { position: absolute; top: 12px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--indigo-texto, #9DB7DA); } .ds-demo { margin-left: auto; font-size: 12px; color: var(--tenue, #B3A58F); border: 1px solid var(--linea, #3A322A); border-radius: 999px; padding: 2px 8px; } .ds-hora { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; margin-left: 14px; }"
+    },
+    {
+      "name": "Hilo",
+      "kind": "custom",
+      "refersTo": "hilo",
+      "description": "Una sesión como hilo de urdimbre: continuo en oro (trabajando), punteado índigo (espera), corto con nudo y pesa colgando (terminó), cortado en tres hebras con la pesa caída (falló).",
+      "html": "<div class=\"ds-telar\"><div class=\"ds-hilo\"><span class=\"ds-tramo\"></span><span class=\"ds-pesa\"></span><b>LasMoiras</b><small>trabajando · 12 min</small></div><div class=\"ds-hilo espera\"><span class=\"ds-tramo\"></span><span class=\"ds-pesa\"></span><b>Ares</b><small class=\"ds-est\">te espera</small></div><div class=\"ds-hilo termino\"><span class=\"ds-tramo\"></span><svg class=\"ds-remate\" viewBox=\"0 0 20 20\"><circle cx=\"10\" cy=\"10\" r=\"5.5\"/><path d=\"M10 4.5v-4\"/></svg><span class=\"ds-pesa\"></span><span class=\"ds-resto\"></span><b>Vault</b><small>terminó</small></div><div class=\"ds-hilo fallo\"><span class=\"ds-tramo\"></span><svg class=\"ds-remate\" viewBox=\"0 0 24 26\"><path d=\"M12 0v6M12 6c0 6-7 9-9 18M12 6c0 7 0 11 .5 19M12 6c0 6 7 9 9 18\"/></svg><span class=\"ds-resto\"></span><span class=\"ds-pesa caida\"></span><b>HADES</b><small class=\"ds-est\">falló</small></div></div>",
+      "css": ".ds-telar { display: flex; justify-content: space-evenly; height: 260px; padding: 0 8px; background: var(--lana-oscura, #1B1714); color: var(--lana, #E8DCC4); font: 15px/1.35 system-ui, 'Segoe UI', Roboto, sans-serif; } .ds-hilo { display: flex; flex-direction: column; align-items: center; width: 104px; border-radius: 10px; } .ds-hilo::before { content: ''; width: 9px; height: 7px; border-radius: 50%; background: var(--barro-claro, #9A7650); } .ds-tramo { width: 3px; flex: 1; background: var(--oro, #C9A227); transform-origin: top; animation: ds-tension 2.4s ease-in-out infinite; } @keyframes ds-tension { 50% { transform: scaleX(1.35); } } .ds-hilo.espera .ds-tramo { animation: none; background: repeating-linear-gradient(var(--indigo-texto, #9DB7DA) 0 9px, transparent 9px 15px); } .ds-hilo.espera .ds-pesa { background: var(--indigo, #3D5A80); } .ds-hilo.espera .ds-est { color: var(--indigo-texto, #9DB7DA); font-weight: 600; } .ds-hilo.termino .ds-tramo { flex: 0 0 52%; animation: none; background: var(--gris-hilo, #8A7E6C); } .ds-hilo.fallo .ds-tramo { flex: 0 0 60%; animation: none; background: var(--granada, #D0563F); } .ds-resto { flex: 1; } .ds-remate { width: 14px; height: 14px; fill: var(--gris-hilo, #8A7E6C); stroke: var(--gris-hilo, #8A7E6C); stroke-width: 2; margin-top: -2px; } .ds-hilo.fallo .ds-remate { width: 26px; height: 28px; fill: none; stroke: var(--granada, #D0563F); stroke-linecap: round; } .ds-hilo.fallo .ds-est { color: var(--granada-texto, #E8836C); } .ds-pesa { width: 26px; height: 28px; background: var(--barro, #7A5A3A); clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%); flex: none; } .ds-pesa.caida { transform: rotate(-14deg) translate(-4px, 2px); } .ds-hilo b { font-size: 16px; margin-top: 5px; } .ds-hilo small { font-size: 14px; color: var(--tenue, #B3A58F); } .ds-hilo:active { background: var(--lana-oscura-2, #241E19); } @media (prefers-reduced-motion: reduce) { .ds-tramo { animation: none; } }"
+    },
+    {
+      "name": "Trama",
+      "kind": "custom",
+      "refersTo": "trama",
+      "description": "Un subagente como pasada de 60px que cruza la urdimbre por debajo y por encima, con su rótulo al costado.",
+      "html": "<div class=\"ds-urd\"><span class=\"ds-urd-hilo\"></span><div class=\"ds-trama\"><svg viewBox=\"0 0 60 14\"><path class=\"bajo\" d=\"M1 9 C12 9 18 8 26 7.5\" fill=\"none\" stroke-width=\"3\" stroke-linecap=\"round\"/><path class=\"sobre\" d=\"M27 7 C36 6.5 46 5 59 5\" fill=\"none\" stroke-width=\"3.5\" stroke-linecap=\"round\"/></svg><span>explorar</span></div><div class=\"ds-trama mal\" style=\"top:60px\"><svg viewBox=\"0 0 60 14\"><path class=\"bajo\" d=\"M1 9 C12 9 18 8 26 7.5\" fill=\"none\" stroke-width=\"3\" stroke-linecap=\"round\"/><path class=\"sobre\" d=\"M27 7 C36 6.5 46 5 59 5\" fill=\"none\" stroke-width=\"3.5\" stroke-linecap=\"round\"/></svg><span>tests</span></div></div>",
+      "css": ".ds-urd { position: relative; width: 160px; height: 110px; background: var(--lana-oscura, #1B1714); font: 15px system-ui, 'Segoe UI', Roboto, sans-serif; } .ds-urd-hilo { position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; background: var(--oro, #C9A227); } .ds-trama { position: absolute; top: 24px; left: 50%; transform: translateX(-27px); display: flex; align-items: center; gap: 5px; white-space: nowrap; animation: ds-tejer 600ms cubic-bezier(.16,1,.3,1) both; } .ds-trama svg { width: 60px; height: 14px; overflow: visible; } .ds-trama .bajo { stroke: var(--oro-sombra, #8E7319); opacity: .85; } .ds-trama .sobre { stroke: var(--oro, #C9A227); } .ds-trama span { font-size: 12px; font-weight: 700; color: var(--lana, #E8DCC4); } .ds-trama.mal .bajo, .ds-trama.mal .sobre { stroke: var(--granada, #D0563F); } .ds-trama.mal span { color: var(--granada-texto, #E8836C); } @keyframes ds-tejer { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } } @media (prefers-reduced-motion: reduce) { .ds-trama { animation: none; } }"
+    },
+    {
+      "name": "Bloque de comando",
+      "kind": "card",
+      "refersTo": "command-block",
+      "description": "El comando completo que se aprueba en Átropos, en monoespaciado de 17px.",
+      "html": "<pre class=\"ds-cmd\">git push origin main --force-with-lease</pre>",
+      "css": ".ds-cmd { font: 17px/1.4 ui-monospace, 'Cascadia Mono', Consolas, monospace; background: var(--lana-oscura-2, #241E19); color: var(--lana, #E8DCC4); border: 1px solid var(--linea, #3A322A); border-radius: 10px; padding: 10px 14px; white-space: pre-wrap; margin: 0; }"
+    },
+    {
+      "name": "Aviso",
+      "kind": "custom",
+      "refersTo": "toast",
+      "description": "Mensaje flotante breve abajo al centro, en lana cruda.",
+      "html": "<div class=\"ds-aviso\">Permiso aprobado</div>",
+      "css": ".ds-aviso { display: inline-block; background: var(--lana, #E8DCC4); color: var(--lana-oscura, #1B1714); padding: 10px 16px; border-radius: 10px; font: 600 15px system-ui, 'Segoe UI', Roboto, sans-serif; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Telar de urdimbre",
+    "overview": "Cada sesión de Claude es un hilo de urdimbre que cuelga tenso de un travesaño de madera; sus subagentes son pasadas de trama que se tejen sobre él mientras trabaja, y Átropos es el momento de cortarlo o no. El panel no es una grilla de tarjetas oscuras con un acento azul: es un telar visto de frente, sobre lana oscura, donde el estado se lee por la forma del hilo antes que por su color.\n\nLa densidad es de tablero de reojo: se mira a 50–70 cm desde el escritorio y se toca poco. Pocas cifras grandes y tabulares, hilos verticales que ocupan el alto disponible, y una única interrupción a pantalla completa cuando Claude espera una decisión. La paleta es de fibras teñidas a mano (lana cruda, oro, índigo, barro, granada) y el material dominante es plano, sin brillos ni vidrio; la única profundidad es la varilla del travesaño.\n\nLa identidad es propia de Las Moiras: no reutiliza el bronce y la sangre de Ares ni la llama violeta de HADES. Todo funciona sin red externa, con fuentes del sistema e íconos de trazo dibujados en línea.",
+    "keyCharacteristics": [
+      "Estado codificado por la forma del hilo (continuo, punteado, corto con nudo, cortado en hebras) y siempre acompañado de texto.",
+      "Oro escaso y vivo: solo lo que se está tejiendo ahora.",
+      "Lana cruda como color de la mano: todo lo que se toca o tiene el foco.",
+      "Superficies planas sobre lana oscura; bordes de 1 px en tono línea en vez de sombras.",
+      "Cifras tabulares grandes para leer de lejos; toques de 48 dp como mínimo.",
+      "Movimiento corto y asentado, que desaparece por completo con `prefers-reduced-motion`."
+    ],
+    "rules": [
+      { "name": "The Hilo Vivo Rule", "body": "El oro es solo para lo que se está tejiendo ahora: urdimbre viva, trama viva y «corriendo». Marca, pestañas, foco y botones nunca son oro; son lana cruda.", "section": "colors" },
+      { "name": "The Dos Granadas Rule", "body": "El rojo de fallo existe en dos valores: granada para hilos y bordes (≥3:1) y granada-texto para letras (≥4,5:1). Nunca se escribe texto en granada.", "section": "colors" },
+      { "name": "The Índigo Habla Rule", "body": "El índigo oscuro solo pinta la pesa; cualquier palabra o trazo de espera va en índigo-texto.", "section": "colors" },
+      { "name": "The Atenuar sin Opacidad Rule", "body": "Sin conexión, el panel se atenúa cambiando colores (cifras y nombres pasan a tenue; urdimbre, trama y pesas se desaturan), nunca bajando la opacidad: el texto sigue por encima de 4,5:1.", "section": "colors" },
+      { "name": "The Cifra Tabular Rule", "body": "Toda cifra que cambia (métricas, hora, tiempos, discos, código) usa `font-variant-numeric: tabular-nums`, para que no tiemble al actualizarse.", "section": "typography" },
+      { "name": "The Fuente del Sistema Rule", "body": "No se cargan fuentes: el panel vive dentro del APK sin red externa.", "section": "typography" },
+      { "name": "The Toque de 48 Rule", "body": "Todo lo que se toca mide al menos 48 dp de alto (pestañas, botones, volver); las acciones, 52px; las decisiones de Átropos, 64px.", "section": "layout" },
+      { "name": "The Telar Plano Rule", "body": "Ninguna tarjeta, botón ni fila proyecta sombra; se separan con bordes de 1px en línea. La única sombra es la varilla de la que cuelga todo.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do reservar el oro (#C9A227) para urdimbre viva, trama viva y «corriendo».",
+      "Do usar lana cruda (#E8DCC4) para marca, pestaña activa, foco, botón primario y aviso.",
+      "Do codificar cada estado de sesión por la forma del hilo (continuo, punteado, corto con nudo y pesa colgando, cortado en tres hebras con la pesa caída) y por una palabra.",
+      "Do escribir «falló» y riesgo en granada-texto (#E8836C) y dibujar hilos y bordes de fallo en granada (#D0563F).",
+      "Do escribir «te espera» en índigo-texto (#9DB7DA); el índigo #3D5A80 solo pinta la pesa.",
+      "Do atenuar el estado sin conexión cambiando colores y desaturando el telar, manteniendo el texto en ≥4,5:1.",
+      "Do dibujar íconos como SVG de trazo 1,75 en línea con `currentColor`.",
+      "Do mantener toques de 48 dp o más y cifras con `tabular-nums`.",
+      "Do apagar toda animación con `prefers-reduced-motion`."
+    ],
+    "donts": [
+      "Don't pintar de oro una marca, una pestaña, un foco o un botón.",
+      "Don't escribir texto en granada (#D0563F) ni en índigo (#3D5A80): no alcanzan 4,5:1.",
+      "Don't atenuar con `opacity` el panel sin conexión.",
+      "Don't indicar un estado solo con color.",
+      "Don't agregar sombras a tarjetas, botones o filas; la única sombra es la varilla del travesaño.",
+      "Don't cargar fuentes web ni recursos de red: el panel vive dentro del APK.",
+      "Don't usar el bronce y la sangre de Ares ni la llama violeta de HADES."
+    ]
+  }
+}

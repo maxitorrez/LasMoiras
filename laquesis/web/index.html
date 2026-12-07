@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B1714">
+<title>Las Moiras</title>
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<svg class="iconos" aria-hidden="true" focusable="false">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
+  <symbol id="i-sig" viewBox="0 0 24 24"><path d="M6 6v12l8.5-6zM18 6v12"/></symbol>
+  <symbol id="i-vol-menos" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 12h5"/></symbol>
+  <symbol id="i-vol-mas" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 12h5M18.5 9.5v5"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/></symbol>
+  <symbol id="i-web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></symbol>
+  <symbol id="i-volver" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-claude" viewBox="0 0 24 24"><path d="M4 6h16v10H9l-5 4z"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01"/></symbol>
+  <symbol id="i-cable" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19zM12 10v4.5M12 17.5v.01"/></symbol>
+  <!-- nudo de remate (terminó) y hebras abiertas (falló) -->
+  <symbol id="nudo" viewBox="0 0 20 20"><circle cx="10" cy="10" r="5.5"/><path d="M10 4.5v-4"/></symbol>
+  <symbol id="hebras" viewBox="0 0 24 26"><path d="M12 0v6M12 6c0 6-7 9-9 18M12 6c0 7 0 11 .5 19M12 6c0 6 7 9 9 18"/></symbol>
+</svg>
+
+<header class="travesano">
+  <span class="marca">Las Moiras</span>
+  <nav class="pestanas" role="tablist" aria-label="Secciones">
+    <button role="tab" data-vista="inicio" aria-selected="true">Inicio</button>
+    <button role="tab" data-vista="claude" aria-selected="false">Claude<span class="punto" hidden aria-label="te espera"></span></button>
+    <button role="tab" data-vista="desarrollos" aria-selected="false">Desarrollos</button>
+  </nav>
+  <span class="demo-marca">Datos de demostración</span>
+  <span id="conexion" class="conexion" role="status" aria-live="polite">PC conectada</span>
+  <time id="hora" class="hora">--:--</time>
+</header>
+
+<div id="franja" class="franja" role="alert" hidden>Sin conexión con la PC · reintentando · último dato <span id="ultimo">--:--</span></div>
+
+<main>
+  <section id="vista-inicio" class="vista inicio" aria-label="Inicio">
+    <aside class="lateral">
+      <dl class="metricas" id="metricas"></dl>
+      <p class="discos" id="discos"></p>
+      <div class="acciones" id="acciones" aria-label="Acciones rápidas"></div>
+    </aside>
+    <div class="telar" id="telar-inicio" aria-label="Sesiones de Claude Code"></div>
+    <section class="panel-sesion" id="panel-sesion" aria-label="Sesión que te espera"></section>
+  </section>
+
+  <section id="vista-claude" class="vista claude" aria-label="Sesiones de Claude" hidden>
+    <div class="telar ancho" id="telar-claude"></div>
+  </section>
+
+  <section id="vista-sesion" class="vista sesion" aria-label="Detalle de la sesión" hidden></section>
+
+  <section id="vista-desarrollos" class="vista desarrollos" aria-label="Desarrollos en curso" hidden>
+    <ul class="lista-des" id="lista-des"></ul>
+  </section>
+
+  <section id="vista-emparejar" class="vista emparejar" aria-label="Emparejar" hidden>
+    <svg class="ico grande"><use href="#i-cable"/></svg>
+    <h1>Conectá el teléfono a la PC por USB</h1>
+    <p id="emp-texto">Tocá «Emparejar» y confirmá en la PC el mismo código.</p>
+    <p class="codigo" id="emp-codigo" hidden></p>
+    <button class="boton primario" id="emp-boton">Emparejar</button>
+  </section>
+</main>
+
+<dialog id="atropos" class="atropos" aria-labelledby="at-titulo">
+  <div class="at-hilo" aria-hidden="true"><span class="at-urdimbre"></span><span class="pesa"></span></div>
+  <div class="at-cuerpo">
+    <div class="at-cab"><h2 id="at-titulo" tabindex="-1" autofocus>Claude pide permiso</h2><span id="at-cola" class="at-cola"></span></div>
+    <p class="at-donde" id="at-donde"></p>
+    <p class="at-que" id="at-que"></p>
+    <pre class="at-cmd" id="at-cmd"></pre>
+    <p class="at-riesgo" id="at-riesgo" hidden><svg class="ico"><use href="#i-alerta"/></svg><span id="at-riesgo-txt"></span></p>
+    <div class="at-botones">
+      <button class="boton" id="at-denegar">Denegar</button>
+      <button class="boton aprobar" id="at-aprobar">Aprobar</button>
+    </div>
+    <p class="at-pie" id="at-pie"></p>
+  </div>
+</dialog>
+
+<div id="aviso" class="aviso" role="status" aria-live="polite" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+node_modules/
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/config.local.json
+pruebas/**/*.log
+*.jsonl
+laquesis/app/build/
+laquesis/app/.gradle/
+.gradle/
+local.properties
+*.keystore
+*.jks
