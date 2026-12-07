@@ -42,7 +42,7 @@ function leerCuerpo(req) {
  * @param {(evento: string, cuerpo: object) => object|null|Promise<object|null>} [o.alHook]
  * @param {string} o.version
  */
-export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version }) {
+export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null }) {
   const srv = createServer(async (req, res) => {
     try {
       const puerto = srv.address()?.port;
@@ -54,6 +54,29 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
       const ruta = url.pathname;
 
       if (ruta === '/api/v1/salud' && req.method === 'GET') return enviar(res, 200, { ok: true, version });
+
+      // FR-001: pedir y consultar un emparejamiento no requieren credencial; aprobar solo se hace en la PC.
+      if (emparejador && ruta === '/api/v1/emparejamientos' && req.method === 'POST') {
+        let cuerpo;
+        try { cuerpo = JSON.parse(await leerCuerpo(req)); }
+        catch (e) { return e.status === 413 ? error(res, 413, 'demasiado-grande', 'Cuerpo demasiado grande.') : error(res, 400, 'json-invalido', 'JSON inválido.'); }
+        try {
+          const p = await emparejador.pedir(cuerpo?.nombre);
+          registro.anotar({ tipo: 'emparejamiento', detalle: 'pedido ' + String(cuerpo.nombre).slice(0, 40), resultado: 'pendiente' });
+          return enviar(res, 201, p);
+        } catch (e) {
+          if (e.codigo === 'demasiados') return error(res, 429, 'demasiados', 'Ya hay un emparejamiento en curso o demasiados pedidos.');
+          if (e.codigo === 'nombre-invalido') return error(res, 400, 'nombre-invalido', 'Nombre inválido.');
+          throw e;
+        }
+      }
+      const mEmp = /^\/api\/v1\/emparejamientos\/([0-9a-f]{32})$/.exec(ruta);
+      if (emparejador && mEmp && req.method === 'GET') {
+        const r = emparejador.consultar(mEmp[1]);
+        if (!r) return error(res, 404, 'no-encontrado', 'Emparejamiento desconocido.');
+        if (r.credencial) registro.anotar({ tipo: 'emparejamiento', detalle: 'credencial entregada', resultado: 'aprobado' });
+        return enviar(res, 200, r);
+      }
 
       if (ruta.startsWith('/hooks/v1/')) {
         if (!autenticarHooks(req.headers.authorization, tokenHooks)) {

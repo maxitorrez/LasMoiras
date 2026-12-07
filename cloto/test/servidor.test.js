@@ -128,6 +128,44 @@ test('SEC-27 cuerpo de más de 64 KiB → 413', async (t) => {
   assert.equal(r.status, 413);
 });
 
+test('FR-001 POST /emparejamientos sin credencial → 201; GET por id → estado', async (t) => {
+  const emparejador = {
+    pedir: async (nombre) => { if (nombre !== 'moto e22') throw Object.assign(new Error(), { codigo: 'nombre-invalido' }); return { id: 'e'.repeat(32), codigo: '482913', vence: 1 }; },
+    consultar: (id) => (id === 'e'.repeat(32) ? { estado: 'pendiente' } : null)
+  };
+  const { puerto } = await levantar(t, { emparejador });
+  const h = { 'content-type': 'application/json' };
+  const r = await pedir(puerto, { metodo: 'POST', ruta: '/api/v1/emparejamientos', cabeceras: h, cuerpo: '{"nombre":"moto e22"}' });
+  assert.equal(r.status, 201);
+  assert.deepEqual(JSON.parse(r.cuerpo), { id: 'e'.repeat(32), codigo: '482913', vence: 1 });
+  assert.equal((await pedir(puerto, { metodo: 'POST', ruta: '/api/v1/emparejamientos', cabeceras: h, cuerpo: '{"nombre":"x"}' })).status, 400);
+  const g = await pedir(puerto, { ruta: '/api/v1/emparejamientos/' + 'e'.repeat(32) });
+  assert.deepEqual(JSON.parse(g.cuerpo), { estado: 'pendiente' });
+  assert.equal((await pedir(puerto, { ruta: '/api/v1/emparejamientos/' + 'f'.repeat(32) })).status, 404);
+  assert.equal((await pedir(puerto, { ruta: '/api/v1/emparejamientos/../estado' })).status, 401);
+});
+
+test('FR-001 demasiados emparejamientos → 429', async (t) => {
+  const emparejador = { pedir: async () => { throw Object.assign(new Error(), { codigo: 'demasiados' }); }, consultar: () => null };
+  const { puerto } = await levantar(t, { emparejador });
+  const r = await pedir(puerto, { metodo: 'POST', ruta: '/api/v1/emparejamientos', cabeceras: { 'content-type': 'application/json' }, cuerpo: '{"nombre":"a"}' });
+  assert.equal(r.status, 429);
+});
+
+test('SEC-06 no existe ninguna ruta HTTP para aprobar un emparejamiento', async (t) => {
+  const emparejador = { pedir: async () => ({}), consultar: () => ({ estado: 'pendiente' }) };
+  const { puerto } = await levantar(t, { emparejador });
+  const id = 'e'.repeat(32);
+  for (const [metodo, ruta, cab] of [
+    ['POST', `/api/v1/emparejamientos/${id}`, {}], ['PUT', `/api/v1/emparejamientos/${id}`, {}],
+    ['POST', `/api/v1/emparejamientos/${id}/aprobar`, {}], ['POST', `/api/v1/emparejamientos/${id}/aprobar`, auth],
+    ['PATCH', `/api/v1/emparejamientos/${id}`, auth]
+  ]) {
+    const r = await pedir(puerto, { metodo, ruta, cabeceras: { ...cab, 'content-type': 'application/json' }, cuerpo: '{"estado":"aprobado"}' });
+    assert.ok([401, 404, 405].includes(r.status), `${metodo} ${ruta} → ${r.status}`);
+  }
+});
+
 test('T-11 los rechazos de autenticación quedan en el registro, sin la credencial', async (t) => {
   const { puerto, anotados } = await levantar(t);
   await pedir(puerto, { ruta: '/api/v1/estado', cabeceras: { authorization: `Bearer ${'z'.repeat(43)}` } });
