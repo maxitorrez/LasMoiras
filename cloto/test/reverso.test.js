@@ -1,0 +1,41 @@
+// Túnel USB: Cloto mantiene `adb reverse tcp:5330 tcp:5330` para cada teléfono conectado.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { argumentosReverse, crearVigiaReverse } from '../src/adb/reverso.js';
+
+test('argumentos: por serie, sin shell', () => {
+  assert.deepEqual(argumentosReverse('ZE223DXZ46', 5330), ['-s', 'ZE223DXZ46', 'reverse', 'tcp:5330', 'tcp:5330']);
+});
+
+test('serie con caracteres raros → se rechaza', () => {
+  assert.throws(() => argumentosReverse('ZE22; rm -rf', 5330), /serie/);
+  assert.throws(() => argumentosReverse('', 5330), /serie/);
+});
+
+test('vigía: cada vuelta asegura el túnel de los teléfonos conectados y avisa los cambios una sola vez', async () => {
+  const llamadas = []; const avisos = [];
+  let series = ['ZE223DXZ46'];
+  const vigia = crearVigiaReverse({
+    puerto: 5330,
+    series: async () => series,
+    ejecutar: async (args) => { llamadas.push(args); return 0; },
+    avisar: (m) => avisos.push(m)
+  });
+  await vigia.vuelta();
+  await vigia.vuelta();
+  assert.equal(llamadas.length, 2, 'se reafirma en cada vuelta (adb lo pierde al reconectar)');
+  assert.deepEqual(avisos, ['túnel listo: ZE223DXZ46']);
+  series = [];
+  await vigia.vuelta();
+  assert.deepEqual(avisos, ['túnel listo: ZE223DXZ46', 'teléfono desconectado: ZE223DXZ46']);
+});
+
+test('vigía: si adb falla no revienta y lo avisa', async () => {
+  const avisos = [];
+  const vigia = crearVigiaReverse({
+    puerto: 5330, series: async () => ['ZE223DXZ46'],
+    ejecutar: async () => 1, avisar: (m) => avisos.push(m)
+  });
+  await vigia.vuelta();
+  assert.deepEqual(avisos, ['no se pudo abrir el túnel: ZE223DXZ46']);
+});

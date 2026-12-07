@@ -46,6 +46,14 @@ const demo = {
 if (ESTADO === 'vacio') { demo.sesiones = []; demo.desarrollos = []; }
 if (ESTADO === 'permiso-alto') demo.permisos = [demo.permisos[1]];
 
+// Modo real (dentro de la app, con Cloto): sin datos inventados; lo que aún no existe se muestra vacío.
+const REAL = !!(window.Moiras && window.Moiras.real);
+if (REAL) {
+  demo.pc = { cpu: null, ram: null, gpu: null, red: null }; demo.discos = [];
+  demo.sesiones = []; demo.desarrollos = []; demo.acciones = []; demo.permisos = [];
+  document.querySelector('.demo-marca').hidden = true;
+}
+
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 const svgUse = (id, cls) => { const s = document.createElementNS(SVG, 'svg'); s.setAttribute('class', cls || 'ico'); s.setAttribute('aria-hidden', 'true'); const u = document.createElementNS(SVG, 'use'); u.setAttribute('href', '#' + id); s.append(u); return s; };
@@ -61,10 +69,11 @@ function reloj() { $('#hora').textContent = hhmm(new Date()); }
 
 function metricas() {
   const m = demo.pc; const dl = $('#metricas'); dl.replaceChildren();
-  [['CPU', m.cpu, '%'], ['RAM', m.ram, '%'], ['GPU', m.gpu, '%'], ['RED', m.red.toLocaleString('es-AR'), 'MB/s']].forEach(([k, v, u]) => {
+  const fmt = (v) => (v == null ? '–' : v.toLocaleString('es-AR'));
+  [['CPU', fmt(m.cpu), '%'], ['RAM', fmt(m.ram), '%'], ['GPU', fmt(m.gpu), '%'], ['RED', fmt(m.red), 'MB/s']].forEach(([k, v, u]) => {
     const d = el('div'); d.append(el('dt', null, k)); const dd = el('dd'); dd.append(String(v)); dd.append(el('small', null, u)); d.append(dd); dl.append(d);
   });
-  const p = $('#discos'); p.replaceChildren('DISCOS ');
+  const p = $('#discos'); p.hidden = !demo.discos.length; p.replaceChildren('DISCOS ');
   demo.discos.forEach(([u, v], i) => { p.append(el('b', null, u + ' ' + v + '%')); if (i < demo.discos.length - 1) p.append(' · '); });
 }
 
@@ -208,8 +217,8 @@ $('#at-aprobar').addEventListener('click', (e) => {
 });
 $('#atropos').addEventListener('cancel', (e) => e.preventDefault());
 
-// Emparejar (SCR-001)
-$('#emp-boton').addEventListener('click', () => {
+// Emparejar (SCR-001) — demostración
+if (!REAL) $('#emp-boton').addEventListener('click', () => {
   $('#emp-codigo').hidden = false; $('#emp-codigo').textContent = '482 913';
   $('#emp-texto').textContent = 'Confirmá este código en la ventana que se abrió en la PC.';
   $('#emp-boton').disabled = true;
@@ -231,3 +240,67 @@ if (ESTADO === 'sin-conexion') {
   $('#conexion').textContent = 'Sin conexión'; $('#conexion').classList.add('caida');
 }
 if (ESTADO === 'permiso' || ESTADO === 'permiso-alto') setTimeout(() => abrirPermisos(demo.permisos), 300);
+
+// ---- Modo real: emparejar con Cloto y vigilar la conexión (FR-001, FR-009, BR-009) ----
+let ultimoDato = 0, vigilando = false;
+function conexion(ok) {
+  const c = $('#conexion');
+  if (ok) {
+    ultimoDato = Date.now(); c.textContent = 'PC conectada'; c.classList.remove('caida');
+    $('#franja').hidden = true; document.body.classList.remove('sin-conexion');
+  } else if (Date.now() - ultimoDato > 10000) {
+    c.textContent = 'Sin conexión'; c.classList.add('caida'); $('#franja').hidden = false;
+    $('#ultimo').textContent = ultimoDato ? hhmm(new Date(ultimoDato)) : '--:--';
+    document.body.classList.add('sin-conexion');
+  }
+}
+function vigilar() {
+  if (vigilando) return; vigilando = true;
+  const vuelta = async () => {
+    const r = await Moiras.api('GET', '/api/v1/estado');
+    if (r.status === 200) conexion(true);
+    else if (r.status === 401) { vigilando = false; await Moiras.olvidar(); pantallaEmparejar(); avisar('Este teléfono ya no está autorizado'); return; }
+    else conexion(false);
+    setTimeout(vuelta, 2000);
+  };
+  vuelta();
+}
+let modelo = 'Teléfono';
+function pantallaEmparejar() {
+  mostrar('emparejar'); document.querySelector('.pestanas').hidden = true;
+  $('#conexion').textContent = 'Sin emparejar'; $('#conexion').classList.add('caida');
+  $('#emp-codigo').hidden = true; $('#emp-boton').disabled = false; $('#emp-boton').textContent = 'Emparejar';
+  $('#emp-texto').textContent = 'Tocá «Emparejar» y confirmá en la PC el mismo código.';
+}
+async function emparejar() {
+  $('#emp-boton').disabled = true; $('#emp-texto').textContent = 'Pidiendo a la PC…';
+  const r = await Moiras.api('POST', '/api/v1/emparejamientos', { nombre: modelo.slice(0, 40) });
+  if (r.status !== 201) {
+    $('#emp-texto').textContent = r.status === 0 ? 'No encuentro la PC: revisá el cable y que Cloto esté abierto.'
+      : r.status === 429 ? 'Ya hay un emparejamiento en curso: esperá un momento y reintentá.' : 'La PC rechazó el pedido.';
+    $('#emp-boton').disabled = false; $('#emp-boton').textContent = 'Reintentar'; return;
+  }
+  const { id, codigo } = r.datos;
+  $('#emp-codigo').hidden = false; $('#emp-codigo').textContent = codigo.slice(0, 3) + ' ' + codigo.slice(3);
+  $('#emp-texto').textContent = 'Confirmá este código en la ventana que se abrió en la PC.';
+  for (;;) {
+    await new Promise((res) => setTimeout(res, 1000));
+    const e = await Moiras.api('GET', '/api/v1/emparejamientos/' + id);
+    const estado = e.datos && e.datos.estado;
+    if (estado === 'pendiente' || e.status === 0) continue;
+    if (estado === 'aprobado') {
+      document.querySelector('.pestanas').hidden = false; mostrar('inicio'); conexion(true);
+      avisar('Emparejado: ' + modelo); Moiras.vibrar(60); vigilar(); return;
+    }
+    $('#emp-codigo').hidden = true;
+    $('#emp-texto').textContent = estado === 'vencido' ? 'Se venció el tiempo. Reintentá.' : 'Emparejamiento cancelado en la PC.';
+    $('#emp-boton').disabled = false; $('#emp-boton').textContent = 'Reintentar'; return;
+  }
+}
+if (REAL) {
+  $('#emp-boton').addEventListener('click', emparejar);
+  Moiras.info().then((info) => {
+    modelo = info.modelo || modelo;
+    if (info.emparejado) { mostrar('inicio'); vigilar(); } else pantallaEmparejar();
+  });
+}

@@ -6,6 +6,8 @@ node_modules/
 pruebas/**/*.log
 *.jsonl
 laquesis/app/build/
+laquesis/build/
+.kotlin/
 laquesis/app/.gradle/
 .gradle/
 local.properties

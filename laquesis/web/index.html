@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1B1714">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>Las Moiras</title>
 <link rel="stylesheet" href="estilos.css">
 </head>
@@ -87,6 +89,7 @@
 </dialog>
 
 <div id="aviso" class="aviso" role="status" aria-live="polite" hidden></div>
+<script src="cliente.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

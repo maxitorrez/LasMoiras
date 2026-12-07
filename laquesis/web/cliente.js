@@ -1,0 +1,39 @@
+'use strict';
+// Cliente de Láquesis: dentro de la app habla con Cloto a través del puente nativo `window.moiras`
+// (la credencial queda en la parte nativa). En un navegador común, o con ?demo, no hay puente: modo demostración.
+(function () {
+  const real = typeof window.moiras !== 'undefined' && !new URLSearchParams(location.search).has('demo');
+  let siguiente = 1;
+  const pendientes = new Map();
+
+  if (real) {
+    window.moiras.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      const resolver = pendientes.get(m.id);
+      if (resolver) { pendientes.delete(m.id); resolver(m); }
+    };
+  }
+
+  function enviar(mensaje) {
+    return new Promise((resolve) => {
+      const id = siguiente++;
+      pendientes.set(id, resolve);
+      window.moiras.postMessage(JSON.stringify({ ...mensaje, id }));
+      setTimeout(() => { if (pendientes.has(id)) { pendientes.delete(id); resolve({ id, status: 0, cuerpo: 'tiempo-agotado' }); } }, 8000);
+    });
+  }
+
+  async function api(metodo, ruta, cuerpo) {
+    const r = await enviar({ tipo: 'api', metodo, ruta, ...(cuerpo ? { cuerpo } : {}) });
+    let datos = null; try { datos = JSON.parse(r.cuerpo); } catch { datos = null; }
+    return { status: r.status, datos };
+  }
+
+  window.Moiras = {
+    real,
+    info: () => enviar({ tipo: 'info' }),
+    olvidar: () => enviar({ tipo: 'olvidar' }),
+    vibrar: (ms) => { if (real) window.moiras.postMessage(JSON.stringify({ tipo: 'vibrar', ms })); else if (navigator.vibrate) navigator.vibrate(ms); },
+    api
+  };
+})();

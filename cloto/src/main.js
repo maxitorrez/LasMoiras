@@ -6,6 +6,7 @@ import { crearAlmacen } from './almacen/dispositivos.js';
 import { crearEmparejador } from './emparejamiento/emparejamiento.js';
 import { confirmarEnPC, seriesAdb } from './emparejamiento/dialogo-pc.js';
 import { PUERTO, RUTA_DISPOSITIVOS, RUTA_REGISTRO, rutaAdb } from './config.js';
+import { crearVigiaReverse, ejecutarAdb } from './adb/reverso.js';
 
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const registro = crearRegistro(RUTA_REGISTRO);
@@ -27,4 +28,12 @@ srv.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `El puerto ${PU
 srv.listen(PUERTO, '127.0.0.1', () => {
   registro.anotar({ tipo: 'arranque', detalle: `v${VERSION} en 127.0.0.1:${PUERTO}`, resultado: 'ok' });
   console.log(`Cloto v${VERSION} escuchando en http://127.0.0.1:${PUERTO}`);
+  if (process.env.LASMOIRAS_SIN_ADB !== '1') {
+    crearVigiaReverse({
+      puerto: PUERTO,
+      series: () => seriesAdb(rutaAdb()),
+      ejecutar: ejecutarAdb(rutaAdb()),
+      avisar: (m) => { console.log(m); registro.anotar({ tipo: 'adb', detalle: m, resultado: 'info' }); }
+    }).iniciar();
+  }
 });
