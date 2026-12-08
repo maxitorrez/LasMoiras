@@ -19,3 +19,4 @@
 | 2026-12-07 | Revisión de alcance y arquitectura | Aprobado | Inicio de E6 | el Señor («si») |
 | 2026-12-08 | E6 paso 4c (seguridad) | Aprobado por verificación | Revisión security T-04: M-1, M-2, B-3 (tras arreglo), B-4, B-5, I-1, I-2, I-3 cerrados; sin Críticos/Altos/Medios nuevos; N-1 (T-22) queda para T-06. Cloto 115/116 (1 saltada), humo 18/18, JVM 27/27, emparejamiento real en el e22 | Ares (verificación) — falta el visto bueno del Señor |
 | 2026-12-08 | E6 paso 4c (seguridad) | Aprobado | Visto bueno del Señor sobre la verificación T-04 | el Señor («cerrá el 4c») |
+| 2026-12-08 | E6 paso 5 (sesiones y subagentes) | Aprobado | Prueba real en el e22: «PC conectada» tras reconectar USB; una sesión de Claude Code con subagente apareció en el telar. Cloto 156/157 (1 saltada), humo 20/20 | el Señor («el subagente aparece en el telar») |
