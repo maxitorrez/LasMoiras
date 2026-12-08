@@ -36,7 +36,11 @@ class MainActivity : Activity() {
         }
         contenedor = FrameLayout(this).apply { setBackgroundColor(0xFF1B1714.toInt()) }
         setContentView(contenedor)
-        puente = Puente(AlmacenCredencial(this), getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
+        // Android 13+: el aviso de permisos necesita el permiso de notificaciones (se pide una vez)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+        puente = Puente(AlmacenCredencial(this), getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator, AvisoNativo(this))
         crearWebView()
     }
 

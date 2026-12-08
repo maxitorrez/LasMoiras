@@ -69,3 +69,34 @@ Estado: borrador de Ares (2026-12-08) para la construcción del paso 6. Fuentes:
 6. **Aviso nativo.** La interfaz envía por el puente solo `{tipo:"permiso-nuevo"}` (cuando aparece un `id` nunca visto) y `{tipo:"permiso-fin"}` (al quedar sin permisos); sin datos. `AvisoNativo` publica en el canal `permisos` (importancia alta, sonido de notificación por defecto, vibración, visibilidad privada: ni el comando ni el proyecto aparecen en el bloqueo), con `setFullScreenIntent`, `setShowWhenLocked`/`setTurnScreenOn` y brillo de ventana al 100 % hasta `permiso-fin`. Si las notificaciones están desactivadas, vibra directo.
 7. **Sondeo.** `/estado` se consulta cada 1 s siempre (antes 2 s), para cumplir el aviso en ≤ 2 s (AC-010) sin depender de un estado previo.
 8. **Manifiesto.** Se agregan `POST_NOTIFICATIONS` (Android 13+, se pide una vez al abrir) y `USE_FULL_SCREEN_INTENT` (permiso normal; permite encender la pantalla bloqueada). `VIBRATE` ya estaba.
+
+## 7. Precisiones de implementación (T-06, Cloto)
+
+Sin cambios al contrato con el teléfono de §4; lo que sigue es lo que el código hace donde el contrato no decía.
+
+**Fuente del formato de PermissionRequest.** Documentación oficial de hooks de Claude Code, `https://code.claude.com/docs/en/hooks` (sección «PermissionRequest decision control», consultada 2026-12-08): salida `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"|"deny", ...}}}`; `message` solo con `deny`; `updatedInput`/`updatedPermissions` solo con `allow` y `interrupt` solo con `deny` (Cloto no emite ninguno); el código de salida 2 no es una decisión en este evento; para hooks `http`, «2xx con cuerpo vacío» equivale a no decidir (la terminal pregunta como siempre) y un no-2xx, la caída de conexión o el timeout son errores no bloqueantes. Por eso «vencido/cerrado/apagado» responde `200` vacío.
+
+**Id y token.** `id` y `confirmacion` = `randomBytes(16).toString('base64url')` (22 caracteres). Un pedido nuevo de confirmación invalida el token anterior del mismo permiso. La comparación es en tiempo constante. `confirmacion` se ignora con `denegar` y con riesgo normal.
+
+**`/estado`.** Suma `permisos` y `ahora` (epoch ms de Cloto, para el desfase de §6.3). Un permiso solo aparece mientras `ahora < vence`.
+
+**Decisión.** Orden de evaluación: forma del cuerpo (400) → id (404) → ya cerrado (`vencido` → 409; el resto → 200 `ya-respondido`) → vencimiento por reloj (409 `vencido`, aunque el temporizador no haya corrido) → decisión. Toda respuesta de esta ruta, incluidas 400/404/409, va firmada (`X-Moiras-Firma`) como las 200. El `id` en la URL admite `[A-Za-z0-9_-]{1,64}`; otro formato → 404. Los ids de permisos cerrados se recuerdan 10 minutos (máx. 200) para responder `ya-respondido`; después dan 404.
+
+**Cierre.** `post-tool-use`/`post-tool-use-failure` cierran el permiso de la misma `session_id` con el mismo `tool_name` y `tool_input` (JSON con claves ordenadas); `stop`/`session-end` cierran todos los de esa sesión; si el hook corta la conexión antes de la respuesta (timeout de 130 s o terminal), el permiso se cierra; al apagarse Cloto (`SIGINT`/`SIGTERM`) los hooks abiertos reciben respuesta vacía. Tope de 20 permisos abiertos: el siguiente recibe respuesta vacía (decide la terminal).
+
+**Tope de cuerpo.** `/hooks/v1/*` 1 MiB; rutas del teléfono 64 KiB.
+
+**Detalle (§3).** Se enmascara antes de recortar. Bash/PowerShell: comando completo, sin recorte. `Write`: ruta + `\n` + contenido; `Edit`: ruta + `\n` + `old` + `\n→\n` + `new`; `MultiEdit`: los pares separados por `\n---\n`; `NotebookEdit`: ruta + `new_source`; resto: `nombre {json compacto}`. Recorte a 4.000 caracteres sobre la parte de contenido con la marca `… (recortado: N caracteres más)`; la ruta nunca se recorta.
+
+**Registro.** `tipo: "permiso"`, `dispositivo`, `detalle: "<id> <herramienta> <riesgo>: <detalle enmascarado, una línea, 300 caracteres>"`, `resultado`: `aprobado`, `denegado`, `confirmacion-pedida`, `vencido`, `cerrado-por-terminal`, `conexion-cerrada`, `cloto-apagandose`. El token de confirmación no se registra.
+
+**Clasificador: decisiones fuera del texto del modelo de amenazas** (todas hacia «alto»; ante la duda, alto):
+- Normalización: saltos de línea → `;` (`git⏎push` son dos comandos y no se marca), se quitan comillas, `^` y `\` antes de letra; se prueba también con `\` → `/` para rutas.
+- «No se puede analizar» además de lo previsto: `${`, `$'`/`$"`, `<(`, `$IFS`, una variable como nombre de comando (`a=git; $a push`), `powershell -e`, `FromBase64String`.
+- Secretos: `.env` (salvo `.env.example/.sample/.template`), `id_rsa/id_ed25519…`, `credentials`, `.ssh/`, más `.npmrc`, `.netrc`, `.aws/`, `.pgpass`.
+- Borrado: además `find … -delete`, `shred`, `mkfs`, `format X:`. Sistema: además `setx`, `bcdedit`, `diskpart`, `choco install`, `winget uninstall`. Historia: además `git filter-branch`. Publicación: además `cargo publish`, `twine upload`.
+- `Write/Edit/MultiEdit/NotebookEdit`: «fuera del proyecto» se resuelve contra `cwd` sin distinguir mayúsculas en rutas de Windows; rutas con `~`, `$` o `%`, sin `cwd` o sin ruta → alto. Cualquier segmento `.claude` (también el del proyecto, que admite hooks), `.git/hooks`, `.github/workflows`, `.git/config`, `.gitconfig`, `.gitmodules` → «toca la configuración de Claude o de git»; rutas de secretos → «toca un secreto».
+- MCP: además de `send|create|delete|publish|write|execute`, los nombres con `update|remove|upload|push|merge|edit|transition`.
+- Límite conocido (riesgo abierto): no se ve el contenido de scripts (`bash script.sh`), ni comodines que armen el nombre del comando (`g*t push`), ni redirecciones de Bash que escriban fuera del proyecto.
+
+**Enmascarado.** Se corrigió un falso positivo del enmascarado compartido (también en el registro): una ruta de palabras con 2+ barras (`$W/skill-observations/last-review-date`) se tomaba por secreto y el comando llegaba al teléfono con `***` en el medio, ilegible para aprobar (caso real del fixture 02).

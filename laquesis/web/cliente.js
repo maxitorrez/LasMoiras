@@ -41,6 +41,9 @@
     info: () => enviar({ tipo: 'info' }),
     olvidar: () => enviar({ tipo: 'olvidar' }),
     vibrar: (ms) => { if (real) window.moiras.postMessage(JSON.stringify({ tipo: 'vibrar', ms })); else if (navigator.vibrate) navigator.vibrate(ms); },
+    // Aviso nativo: la interfaz solo dice «hay un permiso nuevo» / «ya no hay»; el nativo no recibe datos del permiso
+    permisoNuevo: () => { if (real) window.moiras.postMessage(JSON.stringify({ tipo: 'permiso-nuevo' })); },
+    permisoFin: () => { if (real) window.moiras.postMessage(JSON.stringify({ tipo: 'permiso-fin' })); },
     api,
     confirmar
   };

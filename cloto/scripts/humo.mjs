@@ -71,6 +71,49 @@ try {
   const sesiones = JSON.parse(conSesion.cuerpo).sesiones;
   anotar('estado con la sesión del hook', sesiones?.length === 1 && sesiones[0].proyecto === 'ProyectoHumo' && sesiones[0].estado === 'termino', true);
   anotar('hook pre-tool-use aceptado', (await pedir({ metodo: 'POST', ruta: '/hooks/v1/pre-tool-use', cabeceras: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, cuerpo: '{"session_id":"x","cwd":"C:\\\\p","tool_name":"Agent","tool_input":{"description":"d","subagent_type":"Explore"}}' })).status, 200);
+  // FR-005/FR-006 de punta a punta: hook abierto → /estado firmado lo lista → decisión firmada → respuesta del hook.
+  const hookAbierto = (cuerpo) => pedir({ metodo: 'POST', ruta: '/hooks/v1/permission-request', cabeceras: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, cuerpo: JSON.stringify(cuerpo) });
+  const decidirFirmado = async (id, c) => {
+    const ruta = `/api/v1/permisos/${id}/decision`, cuerpo = JSON.stringify(c), nonce = nuevoNonce(), ts = Date.now();
+    const r = await pedir({ metodo: 'POST', ruta, cuerpo, cabeceras: { 'content-type': 'application/json', authorization: cabeceraAutorizacion('humo-1', CRED, { metodo: 'POST', ruta, ts, nonce, cuerpo }) } });
+    return { ...r, firmaOk: r.headers['x-moiras-firma'] === firmaRespuesta(CRED, nonce, r.statusCode ?? r.status, r.cuerpo ?? '') };
+  };
+  const esperarPermiso = async () => {
+    for (let i = 0; i < 40; i++) { const p = JSON.parse((await firmado()).cuerpo).permisos; if (p?.length) return p[0]; await new Promise((r) => setTimeout(r, 50)); }
+    return null;
+  };
+  const sesion = { session_id: 'humo-perm', cwd: 'P:\\Desarrollos\\ProyectoHumo' };
+  const ALLOW = '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}';
+  // 1) aprobar un permiso normal
+  const h1 = hookAbierto({ ...sesion, tool_name: 'Bash', tool_input: { command: 'npm test' } });
+  const p1 = await esperarPermiso();
+  anotar('permiso normal listado en /estado', p1?.detalle === 'npm test' && p1.riesgo === 'normal' && p1.proyecto === 'ProyectoHumo', true);
+  const d1 = await decidirFirmado(p1.id, { decision: 'aprobar' });
+  anotar('decisión aprobar firmada → 200 aplicado', d1.status === 200 && JSON.parse(d1.cuerpo).resultado === 'aplicado' && d1.firmaOk, true);
+  const r1 = await h1;
+  anotar('el hook recibe allow exacto (sin updatedInput)', r1.cuerpo === ALLOW, true);
+  anotar('decisión repetida → ya-respondido', JSON.parse((await decidirFirmado(p1.id, { decision: 'denegar' })).cuerpo).resultado, 'ya-respondido');
+  // 2) riesgo alto: doble toque
+  const h2 = hookAbierto({ ...sesion, tool_name: 'Bash', tool_input: { command: 'git push origin main' } });
+  const p2 = await esperarPermiso();
+  anotar('git push clasificado como alto', p2?.riesgo === 'alto' && p2.motivos.includes('publica cambios'), true);
+  const t2 = JSON.parse((await decidirFirmado(p2.id, { decision: 'aprobar' })).cuerpo);
+  anotar('primer toque → requiere-confirmacion', t2.resultado === 'requiere-confirmacion' && typeof t2.confirmacion === 'string', true);
+  anotar('segundo toque con el token → aplicado', JSON.parse((await decidirFirmado(p2.id, { decision: 'aprobar', confirmacion: t2.confirmacion })).cuerpo).resultado, 'aplicado');
+  anotar('el hook de riesgo alto recibe allow', (await h2).cuerpo, ALLOW);
+  // 3) denegar
+  const h3 = hookAbierto({ ...sesion, tool_name: 'Bash', tool_input: { command: 'dir' } });
+  const p3 = await esperarPermiso();
+  await decidirFirmado(p3.id, { decision: 'denegar' });
+  anotar('el hook denegado recibe deny', JSON.parse((await h3).cuerpo).hookSpecificOutput.decision.behavior, 'deny');
+  // 4) la terminal responde antes: post-tool-use cierra el permiso
+  const h4 = hookAbierto({ ...sesion, tool_name: 'Bash', tool_input: { command: 'whoami' } });
+  const p4 = await esperarPermiso();
+  await pedir({ metodo: 'POST', ruta: '/hooks/v1/post-tool-use', cabeceras: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, cuerpo: JSON.stringify({ ...sesion, tool_name: 'Bash', tool_input: { command: 'whoami' } }) });
+  const r4 = await h4;
+  anotar('post-tool-use cierra: el hook recibe vacío', r4.status === 200 && r4.cuerpo === '', true);
+  anotar('decisión tardía tras la terminal → ya-respondido', JSON.parse((await decidirFirmado(p4.id, { decision: 'aprobar' })).cuerpo).resultado, 'ya-respondido');
+  anotar('id desconocido → 404', (await decidirFirmado('noexiste', { decision: 'aprobar' })).status, 404);
   console.log('salud:', s.cuerpo);
 } finally {
   hijo.kill();

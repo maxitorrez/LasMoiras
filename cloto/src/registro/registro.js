@@ -31,6 +31,10 @@ function pareceSecreto(s) {
   if (HEX_LARGO.test(s)) return true;
   // Una ruta con barras (P:/Desarrollos/LasMoiras/…) no es un secreto: un base64 de 43 caracteres casi nunca lleva 4 barras.
   if ((s.match(/\//g) ?? []).length >= 4) return false;
+  // Ni una ruta de palabras ($W/skill-observations/last-review-date): con 2+ barras y todos los tramos solo letras
+  // unidas por - _ (un tramo base64 de verdad mezcla mayúsculas, minúsculas y dígitos).
+  const tramos = s.split('/');
+  if (tramos.length >= 3 && tramos.every((t) => /^[A-Za-z]+(?:[-_][A-Za-z]+)*$/.test(t))) return false;
   const clases = [/[a-z]/, /[A-Z]/, /[0-9]/, /[+/_=-]/].filter((re) => re.test(s)).length;
   return clases >= 3;
 }

@@ -12,12 +12,38 @@ object ReglasPuente {
     private val DISPOSITIVO = Regex("""^[A-Za-z0-9_-]{1,64}$""")
     private val CREDENCIAL = Regex("""^[A-Za-z0-9_-]{43}$""")
 
+    private val DECISION = Regex("""^/api/v1/permisos/[A-Za-z0-9_-]{22}/decision$""")
+    private val TOKEN_CONFIRMACION = Regex("""^[A-Za-z0-9_-]{16,64}$""")
+
     /** Solo GET/POST a rutas de la API v1 de Cloto, sin «..», consulta ni dominio. */
     fun permitida(metodo: String, ruta: String): Boolean {
         if (metodo != "GET" && metodo != "POST") return false
+        // Permisos de Átropos (v1 §4): solo la decisión, con id base64url de 128 bits (distingue mayúsculas).
+        if (ruta.startsWith("/api/v1/permisos")) return metodo == "POST" && DECISION.matches(ruta)
         if (!RUTA.matches(ruta) || ruta.contains("..")) return false
         // Emparejamientos: solo crear y confirmar (protocolo v1 §4); ya no hay consulta por id.
         if (ruta.startsWith("/api/v1/emparejamientos/")) return metodo == "POST" && CONFIRMAR.matches(ruta)
+        return true
+    }
+
+    /** Cuerpo de una decisión: exactamente {decision: aprobar|denegar, confirmacion?: token} (v1 §4). */
+    fun cuerpoDecisionValido(cuerpo: String): Boolean {
+        val j = try { JSONObject(cuerpo) } catch (e: Exception) { return false }
+        val claves = j.keys().asSequence().toSet()
+        if (!claves.contains("decision") || !setOf("decision", "confirmacion").containsAll(claves)) return false
+        val d = j.opt("decision")
+        if (d != "aprobar" && d != "denegar") return false
+        if (claves.contains("confirmacion")) {
+            val c = j.opt("confirmacion")
+            if (d != "aprobar" || c !is String || !TOKEN_CONFIRMACION.matches(c)) return false
+        }
+        return true
+    }
+
+    /** Ruta permitida y, si es una decisión, también su cuerpo. */
+    fun solicitudPermitida(metodo: String, ruta: String, cuerpo: String?): Boolean {
+        if (!permitida(metodo, ruta)) return false
+        if (DECISION.matches(ruta)) return cuerpo != null && cuerpoDecisionValido(cuerpo)
         return true
     }
 

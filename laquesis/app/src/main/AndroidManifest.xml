@@ -3,6 +3,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Aviso de permiso de Átropos (AC-010): notificación de prioridad alta (Android 13+ la pide al usuario) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Para que el aviso encienda la pantalla bloqueada (setFullScreenIntent); permiso normal, sin pedido -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- usesCleartextTraffic: solo para 127.0.0.1 (ver network_security_config); allowBackup=false (T-05) -->
     <application

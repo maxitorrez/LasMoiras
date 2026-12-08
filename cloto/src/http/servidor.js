@@ -4,7 +4,9 @@ import { hostValido, origenValido } from './seguridad.js';
 import { autenticarHooks, crearVerificador } from '../auth/credenciales.js';
 import { firmaRespuesta } from '../auth/protocolo.js';
 
-const TOPE_CUERPO = 64 * 1024;
+const TOPE_CUERPO = 64 * 1024;           // API del teléfono
+const TOPE_CUERPO_HOOKS = 1024 * 1024;   // hooks: un Write grande no debe dar 413 (eso le quita el aviso al Señor)
+const ID_PERMISO = /^\/api\/v1\/permisos\/([A-Za-z0-9_-]{1,64})\/decision$/;
 export const EVENTOS_HOOK = new Set([
   'session-start', 'session-end', 'notification', 'stop', 'subagent-start', 'subagent-stop',
   'permission-request', 'pre-tool-use', 'post-tool-use', 'post-tool-use-failure'
@@ -23,12 +25,12 @@ function enviar(res, status, cuerpo, firma) {
 const error = (res, status, codigo, mensaje, firma) => enviar(res, status, JSON.stringify({ error: codigo, mensaje }), firma);
 const NO_AUTORIZADO = ['no-autorizado', 'Credencial ausente o inválida.'];
 
-function leerCuerpo(req) {
+function leerCuerpo(req, tope = TOPE_CUERPO) {
   return new Promise((resolve, reject) => {
     let total = 0; const partes = [];
     req.on('data', (c) => {
       total += c.length;
-      if (total > TOPE_CUERPO) { reject(Object.assign(new Error('grande'), { status: 413 })); req.resume(); return; }
+      if (total > tope) { reject(Object.assign(new Error('grande'), { status: 413 })); req.resume(); return; }
       partes.push(c);
     });
     req.on('end', () => resolve(Buffer.concat(partes)));
@@ -37,8 +39,8 @@ function leerCuerpo(req) {
 }
 
 /** Lee y parsea el cuerpo JSON; responde 413/400 y devuelve undefined si no se puede. */
-async function leerJson(req, res) {
-  try { return JSON.parse((await leerCuerpo(req)).toString('utf8')); }
+async function leerJson(req, res, tope) {
+  try { return JSON.parse((await leerCuerpo(req, tope)).toString('utf8')); }
   catch (e) {
     if (e.status === 413) error(res, 413, 'demasiado-grande', 'Cuerpo demasiado grande.');
     else error(res, 400, 'json-invalido', 'JSON inválido.');
@@ -53,10 +55,11 @@ async function leerJson(req, res) {
  * @param {{anotar: Function}} o.registro
  * @param {() => object} o.estado
  * @param {(evento: string, cuerpo: object) => object|null|Promise<object|null>} [o.alHook]
+ * @param {{alHook: Function, pendientes: Function, decidir: Function}} [o.atropos]  permisos (FR-005): decide los PermissionRequest y expone la decisión del teléfono
  * @param {string} o.version
  * @param {() => number} [o.ahora]
  */
-export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null, ahora = Date.now }) {
+export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null, atropos = null, ahora = Date.now }) {
   const verificador = crearVerificador({ ahora });
   const srv = createServer(async (req, res) => {
     try {
@@ -105,9 +108,14 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
         const evento = ruta.slice('/hooks/v1/'.length);
         if (!EVENTOS_HOOK.has(evento)) return error(res, 404, 'no-encontrado', 'Evento desconocido.');
         if (req.method !== 'POST') return error(res, 405, 'metodo-no-permitido', 'Método no permitido.');
-        const cuerpo = await leerJson(req, res);
+        const cuerpo = await leerJson(req, res, TOPE_CUERPO_HOOKS);
         if (cuerpo === undefined) return;
-        const respuesta = await alHook(evento, cuerpo);
+        let respuesta = await alHook(evento, cuerpo);
+        if (atropos) {
+          // El pedido de permiso queda abierto hasta que se decide, vence o la terminal responde; si el hook corta, se cierra.
+          const ctx = { alCerrar: (fn) => res.on('close', () => { if (!res.writableEnded) fn(); }) };
+          respuesta = (await atropos.alHook(evento, cuerpo, ctx)) ?? respuesta;
+        }
         return respuesta == null ? enviar(res, 200) : enviar(res, 200, respuesta);
       }
 
@@ -134,7 +142,18 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
           const t = JSON.stringify({ error: NO_AUTORIZADO[0], mensaje: NO_AUTORIZADO[1] });
           return enviar(res, 401, t, firmar(401, t));
         }
-        if (ruta === '/api/v1/estado' && req.method === 'GET') return responder(200, estado());
+        if (ruta === '/api/v1/estado' && req.method === 'GET') {
+          // `ahora`: el teléfono corrige su desfase de reloj para la cuenta regresiva de los permisos.
+          return responder(200, atropos ? { ...estado(), permisos: atropos.pendientes(), ahora: ahora() } : estado());
+        }
+        const mPermiso = ID_PERMISO.exec(ruta);
+        if (atropos && mPermiso && req.method === 'POST') {
+          let cuerpo;
+          try { cuerpo = JSON.parse(cuerpoCrudo.toString('utf8')); }
+          catch { return responder(400, { error: 'json-invalido', mensaje: 'JSON inválido.' }); }
+          const r = atropos.decidir(mPermiso[1], cuerpo, ver.dispositivo.id);
+          return responder(r.status, r.cuerpo);
+        }
         return responder(404, { error: 'no-encontrado', mensaje: 'Ruta desconocida.' });
       }
 

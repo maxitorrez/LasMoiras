@@ -208,11 +208,13 @@ test('hooks: la respuesta del manejador se devuelve como JSON (decisión de perm
   assert.deepEqual(JSON.parse(r.cuerpo), decision);
 });
 
-test('SEC-27 cuerpo de más de 64 KiB → 413 (hooks y rutas firmadas)', async (t) => {
+test('SEC-27 cuerpo de más de 64 KiB → 413 en rutas firmadas; en hooks el tope es 1 MiB (atropos-v1 §2.5)', async (t) => {
   const { puerto } = await levantar(t, { alHook: () => null });
   const grande = '{"x":"' + 'a'.repeat(70 * 1024) + '"}';
   const r = await pedir(puerto, { metodo: 'POST', ruta: '/hooks/v1/stop', cabeceras: { authorization: `Bearer ${HOOK}`, ...json }, cuerpo: grande });
-  assert.equal(r.status, 413);
+  assert.equal(r.status, 200, '70 KiB en un hook se acepta: un Write grande no debe perder el aviso');
+  const enorme = '{"x":"' + 'a'.repeat(1024 * 1024 + 10) + '"}';
+  assert.equal((await pedir(puerto, { metodo: 'POST', ruta: '/hooks/v1/stop', cabeceras: { authorization: `Bearer ${HOOK}`, ...json }, cuerpo: enorme })).status, 413);
   const f = await firmado(puerto, { metodo: 'POST', ruta: '/api/v1/no-existe', cuerpo: grande });
   assert.equal(f.status, 413);
 });

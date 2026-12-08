@@ -15,7 +15,7 @@ import java.util.concurrent.Executors
  * Canal entre la interfaz web y Cloto. La interfaz pide; la parte nativa llama a 127.0.0.1:5330
  * con la credencial (que la interfaz nunca ve) y devuelve el resultado.
  */
-class Puente(private val almacen: AlmacenCredencial, private val vibrador: Vibrator?) {
+class Puente(private val almacen: AlmacenCredencial, private val vibrador: Vibrator?, private val avisos: AvisosPermiso) {
     private val hilos = Executors.newFixedThreadPool(3)
     private val principal = Handler(Looper.getMainLooper())
 
@@ -30,12 +30,16 @@ class Puente(private val almacen: AlmacenCredencial, private val vibrador: Vibra
                 val ms = m.optLong("ms", 30).coerceIn(10, 400)
                 if (Build.VERSION.SDK_INT >= 26) vibrador?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
             }
+            // Lo único que el nativo toma de la interfaz sobre permisos: «hay uno nuevo» / «ya no hay». Sin datos.
+            "permiso-nuevo" -> avisos.permisoNuevo()
+            "permiso-fin" -> avisos.sinPermisos()
             "api" -> {
                 val metodo = m.optString("metodo"); val ruta = m.optString("ruta")
-                if (!ReglasPuente.permitida(metodo, ruta)) {
+                // Se firma y envía el cuerpo re-serializado (el ya validado), nunca el texto crudo de la interfaz.
+                val cuerpo = m.optJSONObject("cuerpo")?.toString()
+                if (!ReglasPuente.solicitudPermitida(metodo, ruta, cuerpo)) {
                     responder(respuesta, JSONObject().put("id", id).put("status", 0).put("cuerpo", "ruta-no-permitida")); return
                 }
-                val cuerpo = if (m.has("cuerpo")) m.getJSONObject("cuerpo").toString() else null
                 hilos.execute { llamar(id, metodo, ruta, cuerpo, respuesta) }
             }
             "confirmar" -> {

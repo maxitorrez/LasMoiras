@@ -190,29 +190,118 @@ function mostrar(vista) {
 document.querySelectorAll('[role=tab]').forEach((t) => t.addEventListener('click', () => mostrar(t.dataset.vista)));
 
 // Átropos: cola de permisos, doble toque en riesgo alto, vencimiento a 120 s (BR-004, BR-005)
+// En modo real la tarjeta sale de `permisos` de /estado y las decisiones las toma Cloto (atropos-v1 §4, §5);
+// en demostración, de datos locales y el doble toque es local.
 let cola = [], restante = 0, tic = null, confirmando = null;
-function abrirPermisos(lista) { cola = lista.slice(); if (cola.length) pintarPermiso(); }
+let enviando = false, tokenConfirmacion = null, msjPie = '', msjPieHasta = 0, desfase = 0;
+const descartados = new Set(), vistos = new Set();
+const ID_PERMISO = /^[A-Za-z0-9_-]{22}$/;
+
+function abrirPermisos(lista) {
+  // Demostración: cada permiso vence 120 s después de mostrarse
+  cola = lista.map((p) => ({ ...p, vence: Date.now() + 120000 })); if (cola.length) pintarPermiso();
+}
+function textoRiesgo(p) { return REAL ? (p.alto ? 'Riesgo alto: ' + (p.motivos.join(', ') || 'no se puede analizar') : '') : (p.riesgo ? 'Riesgo alto: ' + p.riesgo : ''); }
+function esAlto(p) { return REAL ? p.alto : !!p.riesgo; }
 function pintarPermiso() {
-  const p = cola[0]; const s = sesionPorId(p.sesion); const d = $('#atropos');
+  const p = cola[0]; const d = $('#atropos');
   $('#at-cola').textContent = cola.length > 1 ? `1 de ${cola.length}` : '';
-  const donde = $('#at-donde'); donde.replaceChildren(s.proyecto + ' ', el('span', null, `· ${p.herramienta} · el hilo que te espera`));
-  $('#at-que').textContent = p.que;
-  $('#at-cmd').textContent = p.cmd;
-  $('#at-riesgo').hidden = !p.riesgo; $('#at-riesgo-txt').textContent = p.riesgo ? 'Riesgo alto: ' + p.riesgo : '';
-  const ap = $('#at-aprobar'); ap.textContent = 'Aprobar'; ap.classList.remove('confirmar'); clearTimeout(confirmando);
-  restante = 120; pie(); clearInterval(tic); tic = setInterval(() => { restante--; pie(); if (restante <= 0) cerrarPermiso('Decidí en la terminal'); }, 1000);
+  const donde = $('#at-donde');
+  if (REAL) { donde.replaceChildren(p.proyecto + ' ', el('span', null, `· ${p.herramienta}`)); $('#at-que').hidden = true; }
+  else { const s = sesionPorId(p.sesion); donde.replaceChildren(s.proyecto + ' ', el('span', null, `· ${p.herramienta} · el hilo que te espera`)); $('#at-que').hidden = false; $('#at-que').textContent = p.que; }
+  const cmd = $('#at-cmd'); cmd.textContent = REAL ? p.detalle : p.cmd; cmd.scrollTop = 0;
+  const riesgo = textoRiesgo(p);
+  $('#at-riesgo').hidden = !riesgo; $('#at-riesgo-txt').textContent = riesgo;
+  tokenConfirmacion = null; enviando = false; msjPie = ''; botones();
+  restaurarAprobar();
+  clearInterval(tic); tic = setInterval(tictac, 1000); tictac();
   if (!d.open) d.showModal();
   $('#at-titulo').focus();
-  if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+  // En modo real el aviso (sonido, vibración, pantalla) es nativo; acá solo en demostración
+  if (!REAL && navigator.vibrate) navigator.vibrate([60, 40, 60]);
 }
-function pie() { const m = Math.floor(restante / 60), s = String(restante % 60).padStart(2, '0'); $('#at-pie').textContent = `Si no respondés, decide la terminal (${m}:${s})`; }
+function restaurarAprobar() {
+  clearTimeout(confirmando); tokenConfirmacion = null;
+  const ap = $('#at-aprobar'); ap.textContent = 'Aprobar'; ap.classList.remove('confirmar');
+}
+function botones() { $('#at-aprobar').disabled = enviando; $('#at-denegar').disabled = enviando; }
+function tictac() {
+  const p = cola[0]; if (!p) return;
+  // La cuenta sale de `vence` (hora de la PC); `desfase` corrige el reloj del teléfono si Cloto informa su hora.
+  restante = Math.max(0, Math.ceil((p.vence - (Date.now() + desfase)) / 1000));
+  if (p.creado) restante = Math.min(restante, Math.ceil((p.vence - p.creado) / 1000));
+  if (restante <= 0) { cerrarPermiso('Decidí en la terminal'); return; }
+  pie();
+}
+function pie() {
+  const m = Math.floor(restante / 60), s = String(restante % 60).padStart(2, '0');
+  $('#at-pie').textContent = Date.now() < msjPieHasta ? msjPie : `Si no respondés, decide la terminal (${m}:${s})`;
+}
+function mensajePie(texto) { msjPie = texto; msjPieHasta = Date.now() + 4000; pie(); }
 function cerrarPermiso(msj) {
-  clearInterval(tic); cola.shift(); avisar(msj);
-  if (cola.length) pintarPermiso(); else $('#atropos').close();
+  clearInterval(tic); clearTimeout(confirmando);
+  const p = cola.shift(); if (REAL && p) descartados.add(p.id);
+  avisar(msj);
+  if (cola.length) pintarPermiso(); else { $('#atropos').close(); if (REAL) Moiras.permisoFin(); }
 }
-$('#at-denegar').addEventListener('click', () => cerrarPermiso('Denegado'));
+
+// Modo real: normaliza lo que llega de Cloto (nada de lo que no venga se inventa) y lo pone en la cola.
+function aPermiso(x) {
+  const t = (v) => (typeof v === 'string' ? v : '');
+  const n = (v) => (Number.isFinite(v) ? v : 0);
+  return {
+    id: t(x.id), sesion: t(x.sesion), proyecto: t(x.proyecto), herramienta: t(x.herramienta), detalle: t(x.detalle),
+    alto: x.riesgo !== 'normal', // ante la duda, alto (solo informativo: quien exige el doble toque es Cloto)
+    motivos: (Array.isArray(x.motivos) ? x.motivos : []).filter((m) => typeof m === 'string' && m),
+    creado: n(x.creado), vence: n(x.vence)
+  };
+}
+function ponerPermisos(lista, ahoraPc) {
+  if (Number.isFinite(ahoraPc)) desfase = ahoraPc - Date.now();
+  const crudos = lista.filter((x) => x && ID_PERMISO.test(x.id));
+  const ids = new Set(crudos.map((x) => x.id));
+  for (const i of descartados) if (!ids.has(i)) descartados.delete(i);
+  for (const i of vistos) if (!ids.has(i)) vistos.delete(i);
+  const nuevos = crudos.filter((x) => !descartados.has(x.id)).map(aPermiso);
+  const hayNuevo = nuevos.some((p) => !vistos.has(p.id));
+  nuevos.forEach((p) => vistos.add(p.id));
+  if (hayNuevo) Moiras.permisoNuevo();
+  const abierto = cola.length ? cola[0].id : null;
+  cola = nuevos;
+  if (!cola.length) {
+    if (abierto) { clearInterval(tic); clearTimeout(confirmando); avisar('Decidí en la terminal'); $('#atropos').close(); Moiras.permisoFin(); }
+    return;
+  }
+  if (cola[0].id !== abierto) { if (abierto) avisar('Decidí en la terminal'); pintarPermiso(); }
+  else { $('#at-cola').textContent = cola.length > 1 ? `1 de ${cola.length}` : ''; tictac(); }
+}
+async function decidir(decision, confirmacion) {
+  const p = cola[0]; if (!p || enviando) return;
+  enviando = true; botones();
+  const cuerpo = confirmacion ? { decision, confirmacion } : { decision };
+  const r = await Moiras.api('POST', `/api/v1/permisos/${p.id}/decision`, cuerpo);
+  enviando = false;
+  if (!cola.length || cola[0].id !== p.id) return; // mientras tanto lo cerró el sondeo
+  botones();
+  const res = r.datos && r.datos.resultado, err = r.datos && r.datos.error;
+  if (r.status !== 0 && !r.verificada) { mensajePie('No pude verificar la respuesta de la PC. Probá de nuevo.'); restaurarAprobar(); return; }
+  if (r.status === 200 && res === 'aplicado') cerrarPermiso(decision === 'aprobar' ? 'Aprobado' : 'Denegado');
+  else if (r.status === 200 && res === 'ya-respondido') cerrarPermiso('Ya respondido');
+  else if (r.status === 200 && res === 'requiere-confirmacion' && decision === 'aprobar' && !confirmacion && typeof r.datos.confirmacion === 'string') {
+    // Cloto exige el segundo toque: el botón pasa a «Confirmar» durante 5 s
+    tokenConfirmacion = r.datos.confirmacion;
+    const b = $('#at-aprobar'); b.classList.add('confirmar'); b.textContent = 'Confirmar (5 s)';
+    confirmando = setTimeout(restaurarAprobar, 5000);
+  }
+  else if (r.status === 404 || (r.status === 409 && err === 'vencido')) cerrarPermiso('Decidí en la terminal');
+  else if (r.status === 409 && err === 'confirmacion-invalida') { restaurarAprobar(); mensajePie('La confirmación venció: tocá Aprobar de nuevo.'); }
+  else if (r.status === 0) { restaurarAprobar(); mensajePie('No llegó a la PC. Probá de nuevo.'); }
+  else { restaurarAprobar(); mensajePie('La PC rechazó la decisión.'); }
+}
+$('#at-denegar').addEventListener('click', () => { if (REAL) decidir('denegar'); else cerrarPermiso('Denegado'); });
 $('#at-aprobar').addEventListener('click', (e) => {
   const b = e.currentTarget; const p = cola[0];
+  if (REAL) { if (tokenConfirmacion) decidir('aprobar', tokenConfirmacion); else decidir('aprobar'); return; }
   if (p.riesgo && !b.classList.contains('confirmar')) {
     b.classList.add('confirmar'); b.textContent = 'Confirmar (5 s)';
     confirmando = setTimeout(() => { b.classList.remove('confirmar'); b.textContent = 'Aprobar'; }, 5000); return;
@@ -309,10 +398,12 @@ function vigilar() {
         metricas();
       }
       if (r.datos && Array.isArray(r.datos.sesiones)) pintarSesiones(r.datos.sesiones);
+      if (r.datos && Array.isArray(r.datos.permisos)) ponerPermisos(r.datos.permisos, r.datos.ahora);
     }
     else if (r.status === 401) { vigilando = false; await Moiras.olvidar(); pantallaEmparejar(); avisar('Este teléfono ya no está autorizado'); return; }
     else conexion(false);
-    setTimeout(vuelta, 2000);
+    // ≤ 1 s: con un permiso pendiente la decisión no espera (atropos-v1 §5) y el aviso llega en ≤ 2 s (AC-010)
+    setTimeout(vuelta, 1000);
   };
   vuelta();
 }

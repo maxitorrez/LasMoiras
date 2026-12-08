@@ -11,6 +11,7 @@ import { crearVigiaReverse, ejecutarAdb } from './adb/reverso.js';
 import { crearEstadoPC } from './metricas/estado-pc.js';
 import { crearMuestreador } from './metricas/muestreador.js';
 import { crearSesiones } from './sesiones/sesiones.js';
+import { crearAtropos } from './atropos/atropos.js';
 
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const registro = crearRegistro(RUTA_REGISTRO);
@@ -37,10 +38,12 @@ estadoPC.actualizar();
 setInterval(() => { estadoPC.actualizar(); }, 2000).unref();
 const sesiones = crearSesiones();
 const estado = () => ({ pc: estadoPC.pc(), sesiones: sesiones.lista() });
-const alHook = (evento, cuerpo) => { sesiones.alHook(evento, cuerpo); return null; };   // Átropos (paso 6) decidirá los permisos
+const atropos = crearAtropos({ registro });   // permisos: el servidor le pasa los hooks y la decisión del teléfono
+const alHook = (evento, cuerpo) => { sesiones.alHook(evento, cuerpo); return null; };
 // Al cerrar se quita el túnel (adb reverse --remove) para no dejar el puerto del teléfono apuntando a la PC.
 let vigia = null;
 function cerrarTodo() {
+  atropos.cerrarTodo();   // los hooks abiertos reciben respuesta vacía: la terminal decide (BR-004)
   muestreador.detener();
   vigia?.cerrar();
   registro.vaciar();
@@ -49,7 +52,7 @@ process.on('SIGINT', () => { cerrarTodo(); process.exit(0); });
 process.on('SIGTERM', () => { cerrarTodo(); process.exit(0); });
 process.on('exit', cerrarTodo);
 
-const srv = crearServidor({ dispositivos: almacen.listar, tokenHooks, registro, estado, alHook, version: VERSION, emparejador });
+const srv = crearServidor({ dispositivos: almacen.listar, tokenHooks, registro, estado, alHook, atropos, version: VERSION, emparejador });
 srv.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `El puerto ${PUERTO} está ocupado.` : e.message); process.exit(1); });
 srv.listen(PUERTO, '127.0.0.1', () => {
   registro.anotar({ tipo: 'arranque', detalle: `v${VERSION} en 127.0.0.1:${PUERTO}`, resultado: 'ok' });

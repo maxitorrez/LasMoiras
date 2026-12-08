@@ -68,6 +68,12 @@ test('SEC-25 enmascarar: no toca comandos comunes ni rutas ni hashes cortos', ()
   for (const s of intactos) assert.equal(enmascarar(s), s, s);
 });
 
+test('T-09 enmascarar: una ruta con variable y palabras (caso real del fixture 02) no se oculta; un base64 con barras sí', () => {
+  const real = 'echo "review: $(cat "$W/skill-observations/last-review-date.txt")"; cat "$W/skill-observations/review-started.txt"';
+  assert.equal(enmascarar(real), real, 'el Señor tiene que poder leer el comando que aprueba');
+  assert.equal(enmascarar('x aB3/dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7d y'), 'x *** y');
+});
+
 test('enmascarar: no-texto devuelve cadena vacía', () => {
   assert.equal(enmascarar(undefined), '');
   assert.equal(enmascarar(null), '');
