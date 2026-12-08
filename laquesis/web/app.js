@@ -104,8 +104,12 @@ function trama(sa, i) {
   return t;
 }
 
+// Punto índigo en la pestaña Claude: alguna sesión te espera
+function puntoEspera() { $('.punto').hidden = !demo.sesiones.some((s) => s.estado === 'espera'); }
+
 function hilos(contenedor, max) {
   contenedor.replaceChildren();
+  puntoEspera();
   if (!demo.sesiones.length) {
     const v = el('div', 'telar-vacio'); const n = el('div', 'nudos'); for (let i = 0; i < 4; i++) n.append(el('span'));
     v.append(n, el('p', null, 'Claude en reposo: no hay sesiones abiertas. Cuando abras una, su hilo cuelga de acá.'));
@@ -113,6 +117,7 @@ function hilos(contenedor, max) {
   }
   demo.sesiones.slice(0, max).forEach((s) => {
     const h = el('button', 'hilo ' + s.estado); h.setAttribute('aria-label', `${s.proyecto}: ${s.detalle}, ${s.tiempo}`);
+    h.dataset.id = s.id;
     const u = el('span', 'urdimbre'); u.append(el('span', 'tramo'));
     // terminó: la pesa cuelga del nudo de remate; falló: la pesa cayó y descansa en el suelo del telar
     let pesaAbajo = el('span', 'pesa');
@@ -123,7 +128,6 @@ function hilos(contenedor, max) {
     h.addEventListener('click', () => sesion(s));
     contenedor.append(h);
   });
-  $('.punto').hidden = !demo.sesiones.some((s) => s.estado === 'espera');
 }
 
 function listaSubagentes(s) {
@@ -241,6 +245,36 @@ if (ESTADO === 'sin-conexion') {
 }
 if (ESTADO === 'permiso' || ESTADO === 'permiso-alto') setTimeout(() => abrirPermisos(demo.permisos), 300);
 
+// ---- Modo real: sesiones de Claude Code desde /estado (FR-003, FR-004) ----
+// «inactiva» y «cerrada» se dibujan como hilo en reposo (forma de «terminó»); el texto conserva el detalle real.
+const FORMA_HILO = { espera: 'espera', trabajando: 'trabajando', termino: 'termino', fallo: 'fallo', inactiva: 'termino', cerrada: 'termino' };
+const SUB_ESTADOS = ['corriendo', 'hecho', 'mal'];
+function aSesion(x) {
+  const t = (v) => (typeof v === 'string' ? v : '');
+  return {
+    id: t(x.id), proyecto: t(x.proyecto), estado: FORMA_HILO[x.estado] || 'termino', detalle: t(x.detalle), tiempo: t(x.tiempo),
+    subagentes: (Array.isArray(x.subagentes) ? x.subagentes : []).map((sa) => ({
+      tipo: t(sa.tipo), estado: SUB_ESTADOS.includes(sa.estado) ? sa.estado : 'corriendo', tarea: t(sa.tarea), resumen: t(sa.resumen), t: t(sa.t)
+    }))
+  };
+}
+let firmaSesiones = '';
+function pintarSesiones(lista) {
+  demo.sesiones = lista.map(aSesion);
+  // Los hilos solo se redibujan si cambia su forma (no reinicia las animaciones); el tiempo se actualiza en el sitio.
+  const firma = JSON.stringify(demo.sesiones.map((s) => [s.id, s.proyecto, s.estado, s.detalle, s.subagentes.map((a) => [a.tipo, a.estado])]));
+  if (firma !== firmaSesiones) {
+    firmaSesiones = firma;
+    hilos($('#telar-inicio'), 5); hilos($('#telar-claude'), 6);
+  } else {
+    document.querySelectorAll('.hilo[data-id]').forEach((h) => {
+      const s = sesionPorId(h.dataset.id); const e = h.querySelector('.estado');
+      if (s && e) e.textContent = `${s.detalle} · ${s.tiempo}`;
+    });
+  }
+  panelSesion();
+}
+
 // ---- Modo real: emparejar con Cloto y vigilar la conexión (FR-001, FR-009, BR-009) ----
 let ultimoDato = 0, vigilando = false;
 function conexion(ok) {
@@ -274,6 +308,7 @@ function vigilar() {
         demo.discos = (pc.discos || []).map((d) => [d.unidad, Math.round(d.porcentaje)]);
         metricas();
       }
+      if (r.datos && Array.isArray(r.datos.sesiones)) pintarSesiones(r.datos.sesiones);
     }
     else if (r.status === 401) { vigilando = false; await Moiras.olvidar(); pantallaEmparejar(); avisar('Este teléfono ya no está autorizado'); return; }
     else conexion(false);

@@ -65,7 +65,12 @@ try {
   anotar('Origin web', (await pedir({ ruta: '/api/v1/salud', cabeceras: { origin: 'http://evil.example' } })).status, 403);
   anotar('Origin de la interfaz empaquetada', (await pedir({ ruta: '/api/v1/salud', cabeceras: { origin: 'https://appassets.androidplatform.net' } })).status, 403);
   anotar('URL inválida', (await pedir({ ruta: '//' })).status, 400);
-  anotar('hook con token', (await pedir({ metodo: 'POST', ruta: '/hooks/v1/stop', cabeceras: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, cuerpo: '{"session_id":"x"}' })).status, 200);
+  anotar('hook con token', (await pedir({ metodo: 'POST', ruta: '/hooks/v1/stop', cabeceras: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, cuerpo: '{"session_id":"x","cwd":"P:\\\\Desarrollos\\\\ProyectoHumo"}' })).status, 200);
+  // FR-003: el hook creó la sesión y /estado firmado la devuelve
+  const conSesion = await firmado();
+  const sesiones = JSON.parse(conSesion.cuerpo).sesiones;
+  anotar('estado con la sesión del hook', sesiones?.length === 1 && sesiones[0].proyecto === 'ProyectoHumo' && sesiones[0].estado === 'termino', true);
+  anotar('hook pre-tool-use aceptado', (await pedir({ metodo: 'POST', ruta: '/hooks/v1/pre-tool-use', cabeceras: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, cuerpo: '{"session_id":"x","cwd":"C:\\\\p","tool_name":"Agent","tool_input":{"description":"d","subagent_type":"Explore"}}' })).status, 200);
   console.log('salud:', s.cuerpo);
 } finally {
   hijo.kill();

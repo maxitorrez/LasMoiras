@@ -7,7 +7,7 @@ import { firmaRespuesta } from '../auth/protocolo.js';
 const TOPE_CUERPO = 64 * 1024;
 export const EVENTOS_HOOK = new Set([
   'session-start', 'session-end', 'notification', 'stop', 'subagent-start', 'subagent-stop',
-  'permission-request', 'post-tool-use', 'post-tool-use-failure'
+  'permission-request', 'pre-tool-use', 'post-tool-use', 'post-tool-use-failure'
 ]);
 
 /** Envía JSON. `cuerpo` ya serializado (string) se manda tal cual: la firma cubre exactamente esos bytes. */
