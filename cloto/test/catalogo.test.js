@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { validarCatalogo, crearCatalogo, CATALOGO_INICIAL } from '../src/acciones/catalogo.js';
+import { validarCatalogo, crearCatalogo, CATALOGO_INICIAL, atajosPanel } from '../src/acciones/catalogo.js';
 
 const EXE = process.execPath;   // un .exe que existe de verdad (node.exe)
 const base = (x) => ({ id: 'a', etiqueta: 'A', icono: 'i-play', tipo: 'tecla', tecla: 'media.play', ...x });
@@ -97,12 +97,12 @@ test('carga: crea el archivo inicial protegido, relee al cambiar y conserva el �
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const ruta = join(dir, 'acciones.json');
   const protegidos = []; const avisos = [];
-  const cat = crearCatalogo({ ruta, proteger: (r) => { protegidos.push(r); return true; }, avisar: (m) => avisos.push(m) });
+  const cat = crearCatalogo({ ruta, atajos: [], proteger: (r) => { protegidos.push(r); return true; }, avisar: (m) => avisos.push(m) });
 
   assert.deepEqual(cat.lista().map((a) => a.id), ['media.play', 'media.siguiente', 'vol.menos', 'vol.mas', 'mic', 'web']);
   assert.ok(existsSync(ruta));
   assert.deepEqual(protegidos, [ruta]);
-  assert.deepEqual(JSON.parse(readFileSync(ruta, 'utf8')), CATALOGO_INICIAL);
+  assert.deepEqual(JSON.parse(readFileSync(ruta, 'utf8')), { ...CATALOGO_INICIAL, migraciones: ['panel-1'] });
 
   writeFileSync(ruta, JSON.stringify({ version: 1, acciones: [base({ id: 'solo' })] }));
   utimesSync(ruta, new Date(), new Date(Date.now() + 5000));
@@ -119,6 +119,72 @@ test('carga: sin catálogo válido nunca, la botonera queda vacía', (t) => {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const ruta = join(dir, 'acciones.json');
   writeFileSync(ruta, '{ roto');
-  const cat = crearCatalogo({ ruta, proteger: () => true, avisar: () => {} });
+  const cat = crearCatalogo({ ruta, atajos: [], proteger: () => true, avisar: () => {} });
   assert.deepEqual(cat.lista(), []);
+});
+
+// Panel (panel-v1 §1, D-007)
+const NODE_ATAJO = { id: 'nodo', etiqueta: 'Node', icono: 'i-code', tipo: 'programa', programa: EXE, argumentos: [], grupo: 'panel' };
+
+test('grupo: botonera por omisión, panel aceptado, otro valor invalida la acción', () => {
+  const r = validarCatalogo({ version: 1, acciones: [base({ id: 'a' }), base({ id: 'b', grupo: 'panel' }), base({ id: 'c', grupo: 'escritorio' })] });
+  assert.deepEqual(r.acciones.map((a) => [a.id, a.grupo]), [['a', 'botonera'], ['b', 'panel']]);
+  assert.equal(r.avisos.length, 1);
+});
+
+test('migraciones: clave de primer nivel admitida (lista de textos); otra forma invalida el catálogo', () => {
+  assert.equal(validarCatalogo({ version: 1, acciones: [], migraciones: ['panel-1'] }).acciones.length, 0);
+  assert.equal(validarCatalogo({ version: 1, acciones: [], migraciones: 'panel-1' }).acciones, null);
+  assert.equal(validarCatalogo({ version: 1, acciones: [], otra: 1 }).acciones, null);
+});
+
+const WT = join(process.env.LOCALAPPDATA ?? '', 'Microsoft', 'WindowsApps', 'wt.exe');
+test('alias de aplicación de WindowsApps (wt.exe) aceptado como programa; un alias inexistente no', { skip: !process.env.LOCALAPPDATA }, () => {
+  const p = (programa) => validarCatalogo({ version: 1, acciones: [{ ...NODE_ATAJO, programa, argumentos: ['-d', 'P:\\Desarrollos'] }] }).acciones.length;
+  assert.equal(p(WT), 1);
+  assert.equal(p(join(process.env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'no-existe-moiras.exe')), 0);
+  assert.equal(p(process.env.LOCALAPPDATA + '\\Microsoft\\WindowsApps\\..\\WindowsApps\\wt.exe'), 0);   // sin join: join resolvería el «..»
+});
+
+test('atajosPanel: solo los programas instalados, con las rutas y argumentos de D-007', () => {
+  const env = { LOCALAPPDATA: 'C:\\L', USERPROFILE: 'C:\\U', SystemRoot: 'C:\\W', ProgramFiles: 'C:\\PF' };
+  const todos = atajosPanel(env, () => true);
+  assert.deepEqual(todos.map((a) => a.id), ['vscode', 'claude', 'powershell', 'obsidian', 'ollama', 'chrome']);
+  assert.ok(todos.every((a) => a.grupo === 'panel' && a.tipo === 'programa'));
+  const claude = todos.find((a) => a.id === 'claude');
+  assert.equal(claude.programa, 'C:\\L\\Microsoft\\WindowsApps\\wt.exe');
+  assert.deepEqual(claude.argumentos, ['-d', 'P:\\Desarrollos', 'C:\\U\\.local\\bin\\claude.exe']);
+  assert.deepEqual(todos.find((a) => a.id === 'powershell').argumentos, ['-d', 'P:\\Desarrollos', 'C:\\W\\System32\\WindowsPowerShell\\v1.0\\powershell.exe']);
+  assert.equal(todos.find((a) => a.id === 'ollama').programa, 'C:\\L\\Programs\\Ollama\\ollama app.exe');
+  // sin Obsidian ni claude.exe instalados: esos no aparecen
+  const algunos = atajosPanel(env, (r) => !/Obsidian|claude\.exe/.test(r));
+  assert.deepEqual(algunos.map((a) => a.id), ['vscode', 'powershell', 'ollama', 'chrome']);
+});
+
+test('migración panel-1: un catálogo viejo recibe los atajos una sola vez; lo que el Señor borre no vuelve', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'moiras-cat-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const ruta = join(dir, 'acciones.json');
+  writeFileSync(ruta, JSON.stringify(CATALOGO_INICIAL));   // catálogo del paso 7, sin migraciones
+  const cat = crearCatalogo({ ruta, atajos: [NODE_ATAJO], proteger: () => true, avisar: () => {} });
+  assert.deepEqual(cat.lista().map((a) => a.id), ['media.play', 'media.siguiente', 'vol.menos', 'vol.mas', 'mic', 'web', 'nodo']);
+  const guardado = JSON.parse(readFileSync(ruta, 'utf8'));
+  assert.deepEqual(guardado.migraciones, ['panel-1']);
+  assert.equal(guardado.acciones.length, 7);
+
+  // el Señor borra el atajo a mano: no se vuelve a agregar
+  writeFileSync(ruta, JSON.stringify({ ...guardado, acciones: guardado.acciones.slice(0, 6) }));
+  utimesSync(ruta, new Date(), new Date(Date.now() + 5000));
+  const cat2 = crearCatalogo({ ruta, atajos: [NODE_ATAJO], proteger: () => true, avisar: () => {} });
+  assert.equal(cat2.lista().length, 6);
+  assert.equal(JSON.parse(readFileSync(ruta, 'utf8')).acciones.length, 6);
+});
+
+test('migración: un catálogo inválido no se toca', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'moiras-cat-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const ruta = join(dir, 'acciones.json');
+  writeFileSync(ruta, '{ roto');
+  crearCatalogo({ ruta, atajos: [NODE_ATAJO], proteger: () => true, avisar: () => {} }).lista();
+  assert.equal(readFileSync(ruta, 'utf8'), '{ roto');
 });

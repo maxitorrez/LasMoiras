@@ -120,7 +120,18 @@ try {
     return pedir({ metodo: 'POST', ruta, cuerpo, cabeceras: { 'content-type': 'application/json', authorization: cabeceraAutorizacion('humo-1', CRED, { metodo: 'POST', ruta, ts, nonce, cuerpo }) } });
   };
   const botonera = JSON.parse((await firmado()).cuerpo).acciones;
-  anotar('estado trae los 6 botones del catálogo inicial', botonera?.map((a) => a.id).join(','), 'media.play,media.siguiente,vol.menos,vol.mas,mic,web');
+  anotar('estado trae los 6 botones del catálogo inicial', botonera?.filter((a) => a.grupo === 'botonera').map((a) => a.id).join(','), 'media.play,media.siguiente,vol.menos,vol.mas,mic,web');
+  // FR-010: los atajos instalados en esta PC entran al Panel; guardar con un id ajeno se rechaza
+  const conPanel = JSON.parse((await firmado()).cuerpo);
+  anotar('panel = atajos del catálogo (instalados)', JSON.stringify(conPanel.panel), JSON.stringify(conPanel.acciones.filter((a) => a.grupo === 'panel').map((a) => a.id)));
+  anotar('el panel tiene al menos un atajo', conPanel.panel.length > 0, true);
+  const panelFirmado = async (cuerpo) => {
+    const ruta = '/api/v1/panel', nonce = nuevoNonce(), ts = Date.now();
+    return pedir({ metodo: 'POST', ruta, cuerpo, cabeceras: { 'content-type': 'application/json', authorization: cabeceraAutorizacion('humo-1', CRED, { metodo: 'POST', ruta, ts, nonce, cuerpo }) } });
+  };
+  anotar('guardar panel con una ruta → 400', (await panelFirmado(JSON.stringify({ visibles: ['C:\\x.exe'] }))).status, 400);
+  anotar('guardar panel válido → 200', (await panelFirmado(JSON.stringify({ visibles: conPanel.panel.slice(0, 1) }))).status, 200);
+  anotar('panel.json escrito', existsSync(join(datos, 'panel.json')), true);
   anotar('acciones.json creado en la carpeta de datos', existsSync(join(datos, 'acciones.json')), true);
   anotar('acción inexistente → 404', (await accionFirmada('no-existe')).status, 404);
   anotar('acción con id inyectado → 404', (await accionFirmada('web%3Bcalc')).status, 404);

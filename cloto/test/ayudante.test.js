@@ -52,7 +52,7 @@ test('lanzador real: arranca un .exe sin shell; un ejecutable inexistente → fa
   assert.match(r.motivo, /ENOENT|no existe/);
 });
 
-test('script real de PowerShell: «mic estado» contesta booleano u error controlado; orden desconocida → error', { skip: process.platform !== 'win32' }, async (t) => {
+test('script real de PowerShell: «mic estado» contesta booleano u error controlado; orden desconocida → error', { skip: process.platform !== 'win32', timeout: 30000 }, async (t) => {   // Add-Type compila C#: con la suite en paralelo supera los 5 s globales
   const a = crearAyudante({ exe: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT_AYUDANTE], plazoMs: 15000, sondeoMs: 0 });
   t.after(() => a.detener());
   const e = await a.orden('mic estado');

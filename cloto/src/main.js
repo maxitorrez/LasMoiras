@@ -6,7 +6,8 @@ import { crearAlmacen } from './almacen/dispositivos.js';
 import { crearEmparejador } from './emparejamiento/emparejamiento.js';
 import { abrirVentana, seriesAdb } from './emparejamiento/dialogo-pc.js';
 import { spawnSync } from 'node:child_process';
-import { PUERTO, RUTA_DISPOSITIVOS, RUTA_REGISTRO, RUTA_ACCIONES, EXPLORER, rutaAdb } from './config.js';
+import { PUERTO, RUTA_DISPOSITIVOS, RUTA_REGISTRO, RUTA_ACCIONES, RUTA_PANEL, EXPLORER, rutaAdb } from './config.js';
+import { crearPanel } from './acciones/panel.js';
 import { crearCatalogo } from './acciones/catalogo.js';
 import { crearAyudante, lanzarDesprendido } from './acciones/ayudante.js';
 import { crearAcciones } from './acciones/acciones.js';
@@ -49,6 +50,7 @@ const catalogo = crearCatalogo({ ruta: RUTA_ACCIONES, avisar: avisoAcciones });
 const ayudante = process.env.LASMOIRAS_SIN_AYUDANTE === '1' ? { orden: async () => null, micSilenciado: () => null, detener() {} }
   : crearAyudante({ avisar: avisoAcciones });
 const acciones = crearAcciones({ catalogo: catalogo.lista, lanzar: lanzarDesprendido, ayudante, registro, explorer: EXPLORER });
+const panel = crearPanel({ ruta: RUTA_PANEL, catalogo: catalogo.lista, registro });   // FR-010
 // Al cerrar se quita el túnel (adb reverse --remove) para no dejar el puerto del teléfono apuntando a la PC.
 let vigia = null;
 function cerrarTodo() {
@@ -62,7 +64,7 @@ process.on('SIGINT', () => { cerrarTodo(); process.exit(0); });
 process.on('SIGTERM', () => { cerrarTodo(); process.exit(0); });
 process.on('exit', cerrarTodo);
 
-const srv = crearServidor({ dispositivos: almacen.listar, tokenHooks, registro, estado, alHook, atropos, acciones, version: VERSION, emparejador });
+const srv = crearServidor({ dispositivos: almacen.listar, tokenHooks, registro, estado, alHook, atropos, acciones, panel, version: VERSION, emparejador });
 srv.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `El puerto ${PUERTO} está ocupado.` : e.message); process.exit(1); });
 srv.listen(PUERTO, '127.0.0.1', () => {
   registro.anotar({ tipo: 'arranque', detalle: `v${VERSION} en 127.0.0.1:${PUERTO}`, resultado: 'ok' });

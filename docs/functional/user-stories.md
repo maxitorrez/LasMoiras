@@ -9,3 +9,4 @@
 - **US-007 (FR-007)** Como el Señor, quiero botones para apps, multimedia, volumen y micrófono, para hacerlo con un toque.
 - **US-008 (FR-008)** Como el Señor, quiero abrir cualquier desarrollo en curso en Claude Code, VS Code o su servidor, para retomarlo desde el teléfono.
 - **US-009 (FR-009)** Como el Señor, quiero que el panel siga vivo día y noche, para no tener que reiniciarlo.
+- **US-010 (FR-010)** Como el Señor, quiero un Panel con mis atajos de trabajo que yo elijo y ordeno, para abrir mis aplicaciones desde el teléfono.

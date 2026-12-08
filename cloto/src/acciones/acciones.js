@@ -5,7 +5,7 @@ import { ID_ACCION, TECLAS } from './catalogo.js';
 
 const CONFIRMACION_MS = 5000;
 const LIMITE_POR_SEGUNDO = 10;
-const PUBLICOS = ['id', 'etiqueta', 'icono', 'tipo', 'riesgo'];
+const PUBLICOS = ['id', 'etiqueta', 'icono', 'tipo', 'riesgo', 'grupo'];
 
 // Códigos fijos que contesta el ayudante (teclado-audio.ps1) → motivo que ve el Señor
 const MOTIVOS = { 'sin-microfono': 'no hay micrófono en la PC', 'fallo-pc': 'no se pudo en la PC', 'orden-desconocida': 'orden desconocida' };

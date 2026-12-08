@@ -61,6 +61,15 @@
 - BR-003 reemplazada: la PC muestra el código y el Señor lo escribe en el teléfono; 3 intentos; 120 s (M-2).
 - Detalle y vectores: `docs/architecture/protocolo-v1.md`.
 
+## D-007 — Paso 8 y Panel de atajos (2026-12-08, aprobado por el Señor: «sí a todo»)
+- Nueva FR-010 «Panel»: sección aparte con atajos generales (VS Code, Claude Code, Terminal PowerShell, Obsidian, Ollama, Chrome). Se construye dentro del paso 8.
+- El Panel se edita desde el teléfono solo eligiendo, quitando y ordenando atajos ya registrados en la PC; un programa nuevo se agrega solo en la PC (BR-001, T-06).
+- Claude Code y PowerShell del Panel abren en `P:\Desarrollos`. Ollama solo abre su aplicación (`ollama app.exe`).
+- La página de un servidor (BR-007) se abre en Chrome del teléfono con `adb reverse` de ese puerto, nunca dentro de Láquesis (T-15, SEC-32).
+- Los comandos de servidor los propone Ares leyendo cada proyecto; el Señor los confirma en la ventana de la PC la primera vez (T-07).
+- Al terminar el paso 8, revisión de seguridad independiente (agente security) de los pasos 7 y 8.
+- Construye Ares solo.
+
 ## Supuestos (no críticos, a confirmar)
 - S-001: el panel corre en la PC Windows 11 del Señor, que está prendida mientras trabaja.
 - S-002: ~~el teléfono queda fijo y enchufado~~ → confirmado por el Señor (2026-12-07).

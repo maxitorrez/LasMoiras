@@ -6,6 +6,10 @@ import { crearServidor } from '../src/http/servidor.js';
 import { crearAcciones } from '../src/acciones/acciones.js';
 import { validarCatalogo, CATALOGO_INICIAL } from '../src/acciones/catalogo.js';
 import { crearAtropos } from '../src/atropos/atropos.js';
+import { crearPanel } from '../src/acciones/panel.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { cabeceraAutorizacion, nuevoNonce, firmaRespuesta } from '../src/auth/protocolo.js';
 
 const K = 'q7Zx3pW9mN2vB8kL4hJ6tR1yU5oI0eA3sD7fG2cX9bQ';
@@ -22,10 +26,16 @@ function pedir(puerto, { metodo = 'GET', ruta, cabeceras = {}, cuerpo }) {
   });
 }
 
+const ATAJOS = ['vscode', 'claude', 'chrome'].map((id) => ({ id, etiqueta: id, icono: 'i-code', tipo: 'programa', programa: process.execPath, argumentos: [], grupo: 'panel' }));
+const CATALOGO = validarCatalogo({ version: 1, acciones: [...CATALOGO_INICIAL.acciones, ...ATAJOS] }).acciones;
+
 async function levantar(t, { arranque } = {}) {
   const ordenes = []; const lanzados = []; const registro = [];
+  const dir = mkdtempSync(join(tmpdir(), 'moiras-panel-http-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const panel = crearPanel({ ruta: join(dir, 'panel.json'), catalogo: () => CATALOGO, proteger: () => true, registro: { anotar: (x) => registro.push(x) } });
   const acciones = crearAcciones({
-    catalogo: () => validarCatalogo(CATALOGO_INICIAL).acciones,
+    catalogo: () => CATALOGO,
     lanzar: async (exe, args) => { lanzados.push({ exe, args }); return { ok: true }; },
     ayudante: { orden: async (o) => { ordenes.push(o); return o === 'mic alternar' ? { ok: true, silenciado: true } : { ok: true }; }, micSilenciado: () => false },
     registro: { anotar: (x) => registro.push(x) },
@@ -35,7 +45,7 @@ async function levantar(t, { arranque } = {}) {
   const srv = crearServidor({
     dispositivos: () => [{ id: 'd1', nombre: 'moto', credencial: K, revocado: false }],
     tokenHooks: 'k'.repeat(43), registro: { anotar: (x) => registro.push(x) }, estado: () => ({ pc: {}, sesiones: [] }),
-    acciones, atropos, version: 't', ...(arranque !== undefined ? { arranque } : {})
+    acciones, panel, atropos, version: 't', ...(arranque !== undefined ? { arranque } : {})
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   t.after(() => new Promise((r) => { atropos.cerrarTodo(); srv.closeAllConnections(); srv.close(r); }));
@@ -52,7 +62,7 @@ test('/estado firmado incluye la botonera pública (sin url, programa ni argumen
   const { puerto } = await levantar(t);
   const e = await firmado(puerto, { ruta: '/api/v1/estado' });
   assert.equal(e.status, 200);
-  assert.deepEqual(e.json.acciones.map((a) => a.id), ['media.play', 'media.siguiente', 'vol.menos', 'vol.mas', 'mic', 'web']);
+  assert.deepEqual(e.json.acciones.map((a) => a.id), ['media.play', 'media.siguiente', 'vol.menos', 'vol.mas', 'mic', 'web', 'vscode', 'claude', 'chrome']);
   assert.equal(e.json.acciones[4].activo, false);
   assert.ok(!e.cuerpo.includes('google'));
 });
@@ -102,4 +112,40 @@ test('T-22: un pedido con ts anterior al arranque de Cloto se rechaza en rutas c
   assert.equal((await firmado(puerto, { ruta: '/api/v1/estado', ts: viejo })).status, 200);
   assert.equal(ordenes.length, 0);
   assert.equal((await accion(puerto, 'mic', '{}', { ts: arranque + 10 })).status, 200);
+});
+
+// Panel (panel-v1 §3, AC-025/026)
+const guardarPanel = (puerto, cuerpo, extra = {}) => firmado(puerto, { metodo: 'POST', ruta: '/api/v1/panel', cuerpo, ...extra });
+
+test('/estado trae «panel» (ids visibles) y el grupo de cada acción', async (t) => {
+  const { puerto } = await levantar(t);
+  const e = await firmado(puerto, { ruta: '/api/v1/estado' });
+  assert.deepEqual(e.json.panel, ['vscode', 'claude', 'chrome']);
+  assert.equal(e.json.acciones.find((a) => a.id === 'claude').grupo, 'panel');
+  assert.equal(e.json.acciones.find((a) => a.id === 'mic').grupo, 'botonera');
+});
+
+test('AC-025 por la red: guardar el panel → 200 firmado y /estado lo refleja', async (t) => {
+  const { puerto } = await levantar(t);
+  const r = await guardarPanel(puerto, JSON.stringify({ visibles: ['chrome', 'vscode'] }));
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json, { resultado: 'guardado', visibles: ['chrome', 'vscode'] });
+  assert.equal(r.headers['x-moiras-firma'], firmaRespuesta(K, r.nonce, 200, r.cuerpo));
+  assert.deepEqual((await firmado(puerto, { ruta: '/api/v1/estado' })).json.panel, ['chrome', 'vscode']);
+});
+
+test('AC-026 por la red: id no registrado, ruta o JSON roto → 400 y el panel no cambia', async (t) => {
+  const { puerto } = await levantar(t);
+  for (const c of [JSON.stringify({ visibles: ['calc'] }), JSON.stringify({ visibles: ['C:\\Windows\\System32\\calc.exe'] }), JSON.stringify({ visibles: ['mic'] }), '{roto', '']) {
+    assert.equal((await guardarPanel(puerto, c)).status, 400, c);
+  }
+  assert.deepEqual((await firmado(puerto, { ruta: '/api/v1/estado' })).json.panel, ['vscode', 'claude', 'chrome']);
+  assert.equal((await firmado(puerto, { metodo: 'GET', ruta: '/api/v1/panel' })).status, 404);
+});
+
+test('T-22 en el panel: ts anterior al arranque → 401', async (t) => {
+  const arranque = Date.now();
+  const { puerto } = await levantar(t, { arranque });
+  assert.equal((await guardarPanel(puerto, JSON.stringify({ visibles: [] }), { ts: arranque - 2000 })).status, 401);
+  assert.deepEqual((await firmado(puerto, { ruta: '/api/v1/estado' })).json.panel, ['vscode', 'claude', 'chrome']);
 });

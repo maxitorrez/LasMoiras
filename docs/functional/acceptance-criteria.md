@@ -23,3 +23,6 @@
 **AC-021 (US-008)** Given PanelAres ya corriendo en 5320, When toca «Servidor», Then no se lanza otro proceso y la página se ve en el teléfono.
 **AC-022 (US-009)** Given el panel conectado, When pasan 24 h sin tocarlo, Then sigue mostrando datos actuales sin intervención.
 **AC-023 (US-009)** Given el panel, When el proceso del renderizador se mata a mano (`adb shell`), Then el panel vuelve a mostrar datos en ≤ 10 s.
+**AC-024 (US-010)** Given el Panel con los 6 atajos, When el Señor toca «Obsidian», Then Obsidian se abre en la PC.
+**AC-025 (US-010)** Given el Panel en modo edición, When el Señor quita «Ollama» y pone «Chrome» primero, Then tras reiniciar Cloto y la app el Panel sigue igual.
+**AC-026 (US-010)** Given un pedido de guardar el panel con un id no registrado o con una ruta, When llega a Cloto, Then se rechaza entero y el panel no cambia.

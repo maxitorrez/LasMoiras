@@ -7,6 +7,7 @@ export const DATOS = process.env.LASMOIRAS_DATOS || join(process.env.LOCALAPPDAT
 export const RUTA_DISPOSITIVOS = join(DATOS, 'dispositivos.json');
 export const RUTA_REGISTRO = join(DATOS, 'registro.jsonl');
 export const RUTA_ACCIONES = join(DATOS, 'acciones.json');
+export const RUTA_PANEL = join(DATOS, 'panel.json');
 export const EXPLORER = join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe');
 
 /** adb: variable propia → ANDROID_HOME → SDK estándar de Windows → «adb» del PATH. */

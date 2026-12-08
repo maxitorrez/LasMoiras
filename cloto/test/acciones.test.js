@@ -42,7 +42,7 @@ test('lista para /estado: campos públicos en orden; el mic lleva «activo»; nu
   const { a } = armar({ micSilenciado: true });
   const l = a.lista();
   assert.deepEqual(l.map((x) => x.id), ['media.play', 'media.siguiente', 'vol.menos', 'vol.mas', 'mic', 'web', 'node', 'silencio']);
-  assert.deepEqual(l[0], { id: 'media.play', etiqueta: 'Play/pausa', icono: 'i-play', tipo: 'tecla', riesgo: 'normal' });
+  assert.deepEqual(l[0], { id: 'media.play', etiqueta: 'Play/pausa', icono: 'i-play', tipo: 'tecla', riesgo: 'normal', grupo: 'botonera' });
   assert.equal(l[4].activo, true);
   for (const x of l) for (const k of ['programa', 'argumentos', 'url', 'tecla', 'audio']) assert.ok(!(k in x), k);
 });

@@ -1,6 +1,6 @@
 // Catálogo de acciones (BR-001, T-06; acciones-v1 §1). Única fuente: %LOCALAPPDATA%\LasMoiras\acciones.json.
-import { readFileSync, writeFileSync, statSync, existsSync, mkdirSync, renameSync } from 'node:fs';
-import { dirname, isAbsolute } from 'node:path';
+import { readFileSync, writeFileSync, statSync, lstatSync, existsSync, mkdirSync, renameSync } from 'node:fs';
+import { dirname, isAbsolute, join, basename } from 'node:path';
 import { protegerArchivoWindows } from '../almacen/dispositivos.js';
 
 export const ID_ACCION = /^[a-z0-9][a-z0-9.-]{0,39}$/;
@@ -15,7 +15,9 @@ const ICONO = /^i-[a-z0-9-]{1,30}$/;
 const TEXTO_PROHIBIDO = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const URL_OK = /^https?:\/\/[^\s"'^<>`\\]+$/i;
 
-const COMUNES = ['id', 'etiqueta', 'icono', 'tipo', 'riesgo'];
+const COMUNES = ['id', 'etiqueta', 'icono', 'tipo', 'riesgo', 'grupo'];
+const GRUPOS = ['botonera', 'panel'];
+export const MIGRACION_PANEL = 'panel-1';
 const PROPIOS = { tecla: ['tecla'], audio: ['audio'], url: ['url'], programa: ['programa', 'argumentos'] };
 
 export const CATALOGO_INICIAL = Object.freeze({
@@ -32,11 +34,38 @@ export const CATALOGO_INICIAL = Object.freeze({
 
 const texto = (x, max) => typeof x === 'string' && x.length >= 1 && x.length <= max && !TEXTO_PROHIBIDO.test(x);
 
+/** Alias de aplicación de Windows (p. ej. wt.exe): Node lo ve como enlace, no como archivo; Windows lo ejecuta. Solo en esa carpeta. */
+function esAlias(p, env = process.env) {
+  if (!env.LOCALAPPDATA) return false;
+  const carpeta = join(env.LOCALAPPDATA, 'Microsoft', 'WindowsApps');
+  if (dirname(p).toLowerCase() !== carpeta.toLowerCase()) return false;
+  try { return lstatSync(p).isSymbolicLink(); } catch { return false; }
+}
+
 function programaValido(p) {
   if (typeof p !== 'string' || !isAbsolute(p) || p.startsWith('\\\\') || p.startsWith('//')) return false;
   if (p.split(/[\\/]/).includes('..')) return false;
   if (!/\.exe$/i.test(p) || TEXTO_PROHIBIDO.test(p)) return false;
-  try { return statSync(p).isFile(); } catch { return false; }
+  try { if (statSync(p).isFile()) return true; } catch { /* puede ser un alias */ }
+  return esAlias(p);
+}
+
+/** Atajos iniciales del Panel (D-007; panel-v1 §1): solo los que existen en esta PC. */
+export function atajosPanel(env = process.env, existe = (r) => existsSync(r) || esAlias(r, env)) {
+  const wt = join(env.LOCALAPPDATA ?? '', 'Microsoft', 'WindowsApps', 'wt.exe');
+  const claude = join(env.USERPROFILE ?? '', '.local', 'bin', 'claude.exe');
+  const ps = join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const lista = [
+    { id: 'vscode', etiqueta: 'VS Code', icono: 'i-code', programa: join(env.LOCALAPPDATA ?? '', 'Programs', 'Microsoft VS Code', 'Code.exe'), argumentos: [] },
+    { id: 'claude', etiqueta: 'Claude Code', icono: 'i-claude', programa: wt, argumentos: ['-d', 'P:\\Desarrollos', claude], requiere: claude },
+    { id: 'powershell', etiqueta: 'PowerShell', icono: 'i-terminal', programa: wt, argumentos: ['-d', 'P:\\Desarrollos', ps], requiere: ps },
+    { id: 'obsidian', etiqueta: 'Obsidian', icono: 'i-nota', programa: join(env.LOCALAPPDATA ?? '', 'Programs', 'Obsidian', 'Obsidian.exe'), argumentos: [] },
+    { id: 'ollama', etiqueta: 'Ollama', icono: 'i-modelo', programa: join(env.LOCALAPPDATA ?? '', 'Programs', 'Ollama', 'ollama app.exe'), argumentos: [] },
+    { id: 'chrome', etiqueta: 'Chrome', icono: 'i-web', programa: join(env.ProgramFiles ?? 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'), argumentos: [] }
+  ];
+  return lista
+    .filter((a) => existe(a.programa) && (!a.requiere || existe(a.requiere)))
+    .map(({ requiere, ...a }) => ({ ...a, tipo: 'programa', grupo: 'panel' }));
 }
 
 /** Devuelve el motivo por el que la acción es inválida, o null si sirve. */
@@ -50,6 +79,7 @@ function motivo(a) {
   if (!texto(a.etiqueta, 24)) return 'etiqueta inválida';
   if (typeof a.icono !== 'string' || !ICONO.test(a.icono)) return 'icono inválido';
   if (a.riesgo !== undefined && a.riesgo !== 'normal' && a.riesgo !== 'alto') return 'riesgo inválido';
+  if (a.grupo !== undefined && !GRUPOS.includes(a.grupo)) return 'grupo inválido';
   if (a.tipo === 'tecla' && !Object.hasOwn(TECLAS, a.tecla)) return 'tecla desconocida';
   if (a.tipo === 'audio' && !AUDIO.includes(a.audio)) return 'audio desconocido';
   if (a.tipo === 'url' && !(typeof a.url === 'string' && a.url.length <= 300 && URL_OK.test(a.url) && !/%00/.test(a.url) && !TEXTO_PROHIBIDO.test(a.url))) return 'url inválida';
@@ -63,8 +93,11 @@ function motivo(a) {
 
 /** Valida el catálogo. Una acción inválida se descarta sola; una forma general inválida da acciones: null. */
 export function validarCatalogo(datos) {
-  if (datos === null || typeof datos !== 'object' || datos.version !== 1 || !Array.isArray(datos.acciones)) {
-    return { acciones: null, avisos: ['catálogo inválido: se espera {version: 1, acciones: [...]}'] };
+  const formaOk = datos !== null && typeof datos === 'object' && !Array.isArray(datos) && datos.version === 1 && Array.isArray(datos.acciones)
+    && Object.keys(datos).every((k) => ['version', 'acciones', 'migraciones'].includes(k))
+    && (datos.migraciones === undefined || (Array.isArray(datos.migraciones) && datos.migraciones.length <= 20 && datos.migraciones.every((m) => typeof m === 'string')));
+  if (!formaOk) {
+    return { acciones: null, avisos: ['catálogo inválido: se espera {version: 1, acciones: [...], migraciones?: [...]}'] };
   }
   const acciones = []; const avisos = []; const vistos = new Set();
   for (const [i, a] of datos.acciones.entries()) {
@@ -72,7 +105,7 @@ export function validarCatalogo(datos) {
     if (m) { avisos.push(`acción ${i + 1}: ${m}`); continue; }
     if (acciones.length >= TOPE) { avisos.push(`más de ${TOPE} acciones: se ignoran las siguientes`); break; }
     vistos.add(a.id);
-    const n = { id: a.id, etiqueta: a.etiqueta, icono: a.icono, tipo: a.tipo, riesgo: a.riesgo ?? 'normal' };
+    const n = { id: a.id, etiqueta: a.etiqueta, icono: a.icono, tipo: a.tipo, riesgo: a.riesgo ?? 'normal', grupo: a.grupo ?? 'botonera' };
     if (a.tipo === 'tecla') n.tecla = a.tecla;
     if (a.tipo === 'audio') n.audio = a.audio;
     if (a.tipo === 'url') n.url = a.url;
@@ -83,15 +116,26 @@ export function validarCatalogo(datos) {
 }
 
 /** Catálogo en disco: lo crea si falta, lo relee al cambiar la fecha y conserva el último válido. */
-export function crearCatalogo({ ruta, proteger = protegerArchivoWindows, avisar = () => {} }) {
+export function crearCatalogo({ ruta, atajos = atajosPanel(), proteger = protegerArchivoWindows, avisar = () => {} }) {
   let vigente = []; let marca = null;
 
-  function crearInicial() {
+  function escribir(datos) {
     mkdirSync(dirname(ruta), { recursive: true });
     const tmp = ruta + '.tmp';
-    writeFileSync(tmp, JSON.stringify(CATALOGO_INICIAL, null, 2), 'utf8');
+    writeFileSync(tmp, JSON.stringify(datos, null, 2), 'utf8');
     renameSync(tmp, ruta);
-    if (proteger(ruta) === false) avisar('no se pudo restringir el acceso a acciones.json');
+    if (proteger(ruta) === false) avisar('no se pudo restringir el acceso a ' + basename(ruta));
+  }
+  const crearInicial = () => escribir({ ...CATALOGO_INICIAL, acciones: [...CATALOGO_INICIAL.acciones, ...atajos], migraciones: [MIGRACION_PANEL] });
+
+  /** panel-1: un catálogo válido anterior al Panel recibe los atajos una sola vez (panel-v1 §1). */
+  function migrar(datos) {
+    if ((datos.migraciones ?? []).includes(MIGRACION_PANEL)) return datos;
+    const ids = new Set(datos.acciones.map((a) => a?.id));
+    const nuevo = { ...datos, acciones: [...datos.acciones, ...atajos.filter((a) => !ids.has(a.id))], migraciones: [...(datos.migraciones ?? []), MIGRACION_PANEL] };
+    escribir(nuevo);
+    avisar('acciones.json: se agregaron los atajos del Panel (migración panel-1)');
+    return nuevo;
   }
 
   function lista() {
@@ -103,7 +147,11 @@ export function crearCatalogo({ ruta, proteger = protegerArchivoWindows, avisar 
         marca = m;
         let datos;
         try { datos = JSON.parse(readFileSync(ruta, 'utf8')); } catch { datos = null; }
-        const r = validarCatalogo(datos);
+        let r = validarCatalogo(datos);
+        if (r.acciones !== null && !(datos.migraciones ?? []).includes(MIGRACION_PANEL)) {
+          r = validarCatalogo(migrar(datos));
+          const st2 = statSync(ruta); marca = `${st2.mtimeMs}:${st2.size}`;
+        }
         if (r.acciones === null) avisar('acciones.json inválido: se sigue con el último catálogo válido');
         else { vigente = r.acciones; for (const a of r.avisos) avisar('acciones.json: ' + a); }
       }

@@ -20,6 +20,9 @@
   <symbol id="i-volver" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-claude" viewBox="0 0 24 24"><path d="M4 6h16v10H9l-5 4z"/></symbol>
   <symbol id="i-code" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 10l3 2.5L7 15M12 15h5"/></symbol>
+  <symbol id="i-nota" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5"/></symbol>
+  <symbol id="i-modelo" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></symbol>
   <symbol id="i-server" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01"/></symbol>
   <symbol id="i-cable" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4"/></symbol>
   <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19zM12 10v4.5M12 17.5v.01"/></symbol>
@@ -32,6 +35,7 @@
   <span class="marca">Las Moiras</span>
   <nav class="pestanas" role="tablist" aria-label="Secciones">
     <button role="tab" data-vista="inicio" aria-selected="true">Inicio</button>
+    <button role="tab" data-vista="panel" aria-selected="false">Panel</button>
     <button role="tab" data-vista="claude" aria-selected="false">Claude<span class="punto" hidden aria-label="te espera"></span></button>
     <button role="tab" data-vista="desarrollos" aria-selected="false">Desarrollos</button>
   </nav>
@@ -51,6 +55,21 @@
     </aside>
     <div class="telar" id="telar-inicio" aria-label="Sesiones de Claude Code"></div>
     <section class="panel-sesion" id="panel-sesion" aria-label="Sesión que te espera"></section>
+  </section>
+
+  <section id="vista-panel" class="vista panel" aria-label="Panel de atajos" hidden>
+    <div class="panel-cab">
+      <h2 id="panel-titulo">Panel</h2>
+      <button class="boton" id="panel-editar" type="button">Editar</button>
+    </div>
+    <div class="panel-atajos" id="panel-atajos" aria-labelledby="panel-titulo"></div>
+    <div class="panel-edicion" id="panel-edicion" hidden>
+      <ol class="panel-lista" id="panel-lista" aria-label="Atajos: mostrar, ocultar y ordenar"></ol>
+      <div class="panel-botones">
+        <button class="boton" id="panel-cancelar" type="button">Cancelar</button>
+        <button class="boton primario" id="panel-guardar" type="button">Guardar</button>
+      </div>
+    </div>
   </section>
 
   <section id="vista-claude" class="vista claude" aria-label="Sesiones de Claude" hidden>

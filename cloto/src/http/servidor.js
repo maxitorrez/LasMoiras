@@ -8,7 +8,7 @@ const TOPE_CUERPO = 64 * 1024;           // API del teléfono
 const TOPE_CUERPO_HOOKS = 1024 * 1024;   // hooks: un Write grande no debe dar 413 (eso le quita el aviso al Señor)
 const ID_PERMISO = /^\/api\/v1\/permisos\/([A-Za-z0-9_-]{1,64})\/decision$/;
 const RUTA_ACCION = /^\/api\/v1\/acciones\/([^/]{0,200})$/;   // el id lo valida el ejecutor contra el catálogo (404 si no es)
-const CON_EFECTO = (ruta, metodo) => metodo === 'POST' && (RUTA_ACCION.test(ruta) || ID_PERMISO.test(ruta));
+const CON_EFECTO = (ruta, metodo) => metodo === 'POST' && (RUTA_ACCION.test(ruta) || ID_PERMISO.test(ruta) || ruta === '/api/v1/panel');
 export const EVENTOS_HOOK = new Set([
   'session-start', 'session-end', 'notification', 'stop', 'subagent-start', 'subagent-stop',
   'permission-request', 'pre-tool-use', 'post-tool-use', 'post-tool-use-failure'
@@ -63,7 +63,7 @@ async function leerJson(req, res, tope) {
  * @param {() => number} [o.ahora]
  * @param {number} [o.arranque]  T-22: en rutas con efecto se rechazan pedidos firmados antes de este instante
  */
-export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null, atropos = null, acciones = null, ahora = Date.now, arranque = ahora() }) {
+export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null, atropos = null, acciones = null, panel = null, ahora = Date.now, arranque = ahora() }) {
   const verificador = crearVerificador({ ahora });
   const srv = createServer(async (req, res) => {
     try {
@@ -154,7 +154,15 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
         if (ruta === '/api/v1/estado' && req.method === 'GET') {
           // `ahora`: el teléfono corrige su desfase de reloj para la cuenta regresiva de los permisos.
           const e = atropos ? { ...estado(), permisos: atropos.pendientes(), ahora: ahora() } : estado();
-          return responder(200, acciones ? { ...e, acciones: acciones.lista() } : e);
+          const conAcciones = acciones ? { ...e, acciones: acciones.lista() } : e;
+          return responder(200, panel ? { ...conAcciones, panel: panel.visibles() } : conAcciones);
+        }
+        if (panel && ruta === '/api/v1/panel' && req.method === 'POST') {
+          // FR-010: solo ids de atajos registrados en la PC (panel-v1 §3); un cuerpo ilegible es un panel inválido
+          let cuerpo = null;
+          try { cuerpo = JSON.parse(cuerpoCrudo.toString('utf8')); } catch { cuerpo = null; }
+          const r = panel.guardar(cuerpo);
+          return responder(r.status, r.cuerpo);
         }
         const mAccion = RUTA_ACCION.exec(ruta);
         if (acciones && mAccion && req.method === 'POST') {

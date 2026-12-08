@@ -133,3 +133,16 @@ Estado: En análisis
 10. Reglas: BR-009. 11. Validaciones: —. 12. Entrada: —. 13. Salida: —.
 14. Dependencias: FR-001. 15. Permisos: —. 16. AC-022, AC-023. 17. [E5].
 Estado: En análisis
+
+### FR-010 — Panel de atajos (D-007)
+1. FR-010 2. Panel
+3. Objetivo: abrir con un toque las aplicaciones de trabajo de todos los días.
+4. Descripción: sección aparte de la botonera multimedia con atajos generales (no ligados a un proyecto): VS Code, Claude Code, Terminal PowerShell, Obsidian, Ollama, Chrome. El Señor elige desde el teléfono cuáles se ven y en qué orden.
+5. Actor: el Señor. 6. Precondiciones: FR-001.
+7. Flujo: 1) abre «Panel» 2) toca un atajo 3) Cloto lo abre en la PC 4) Láquesis confirma.
+8. Alternativos: A1 «Editar»: quita, vuelve a poner u ordena atajos; se guarda en la PC.
+9. Excepciones: E1 programa no instalado → «No se pudo: el programa no existe».
+10. Reglas: BR-001 (del teléfono solo ids; los programas se registran en la PC). 11. Validaciones: el panel guardado solo contiene ids de atajos registrados.
+12. Entrada: id del atajo; orden de ids. 13. Salida: programa abierto; panel guardado.
+14. Dependencias: catálogo de acciones (`acciones.json`), FR-007. 15. Permisos: dispositivo emparejado. 16. AC-024..AC-026.
+Estado: Aprobado (D-007)

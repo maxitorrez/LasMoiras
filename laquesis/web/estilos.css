@@ -78,6 +78,17 @@ body.sin-conexion .urdimbre, body.sin-conexion .trama, body.sin-conexion .pesa {
 .accion.error { border-color: var(--granada); color: var(--granada-texto); }
 .accion.confirmar { border-color: var(--granada-texto); color: var(--granada-texto); font-weight: 600; }
 .acciones-vacio { grid-column: 1 / -1; color: var(--tenue); font-size: 13px; margin: 0; }
+/* Panel de atajos (FR-010) */
+.vista.panel { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; overflow-y: auto; }
+.panel-cab { display: flex; align-items: center; justify-content: space-between; }
+.panel-cab h2 { font-size: 18px; margin: 0; }
+.panel-atajos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.accion.atajo { min-height: 72px; font-size: 16px; }
+.panel-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.panel-fila { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 8px; border: 1px solid var(--linea); border-radius: var(--r); padding: 6px 8px; }
+.panel-fila.oculto .panel-nombre { color: var(--tenue); text-decoration: line-through; }
+.panel-nombre { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.panel-botones { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; }
 
 /* Telar */
 .telar { position: relative; display: flex; justify-content: space-evenly; align-items: stretch; padding: 0 8px 6px; min-width: 0; }

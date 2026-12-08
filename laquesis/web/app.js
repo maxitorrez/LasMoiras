@@ -31,6 +31,12 @@ const demo = {
     { id: 'mic', etiqueta: 'Silenciar mic', icono: 'i-mic', alterna: true },
     { id: 'web', etiqueta: 'Navegador', icono: 'i-web', falla: true }
   ],
+  atajos: [
+    { id: 'vscode', etiqueta: 'VS Code', icono: 'i-code' }, { id: 'claude', etiqueta: 'Claude Code', icono: 'i-claude' },
+    { id: 'powershell', etiqueta: 'PowerShell', icono: 'i-terminal' }, { id: 'obsidian', etiqueta: 'Obsidian', icono: 'i-nota' },
+    { id: 'ollama', etiqueta: 'Ollama', icono: 'i-modelo' }, { id: 'chrome', etiqueta: 'Chrome', icono: 'i-web' }
+  ],
+  panel: ['vscode', 'claude', 'powershell', 'obsidian', 'ollama', 'chrome'],
   desarrollos: [
     { id: 'LasMoiras', estado: 'E3 · diseño', fecha: 'hoy', servidor: false },
     { id: 'Hefesto', estado: 'G4 · prueba del Señor', fecha: '30 nov', servidor: false },
@@ -50,7 +56,7 @@ if (ESTADO === 'permiso-alto') demo.permisos = [demo.permisos[1]];
 const REAL = !!(window.Moiras && window.Moiras.real);
 if (REAL) {
   demo.pc = { cpu: null, ram: null, gpu: null, red: null }; demo.discos = [];
-  demo.sesiones = []; demo.desarrollos = []; demo.acciones = []; demo.permisos = [];
+  demo.sesiones = []; demo.desarrollos = []; demo.acciones = []; demo.permisos = []; demo.atajos = []; demo.panel = [];
   document.querySelector('.demo-marca').hidden = true;
 }
 
@@ -78,7 +84,7 @@ function metricas() {
 }
 
 // Botonera real (acciones-v1 §7): el toque manda solo el id; la PC decide qué se ejecuta.
-const ICONOS = new Set(['i-play', 'i-sig', 'i-vol-menos', 'i-vol-mas', 'i-mic', 'i-web', 'i-claude', 'i-code', 'i-server']);
+const ICONOS = new Set(['i-play', 'i-sig', 'i-vol-menos', 'i-vol-mas', 'i-mic', 'i-web', 'i-claude', 'i-code', 'i-server', 'i-terminal', 'i-nota', 'i-modelo']);
 const esMic = (a) => a.tipo === 'audio';
 function marcarMic(b, a) {
   const on = a.activo === true;
@@ -121,13 +127,75 @@ async function tocarAccion(a, b) {
   fallaBoton(b, 'respuesta inesperada (' + r.status + ')');
 }
 let firmaAcciones = '';
-function ponerAcciones(lista) {
+function ponerAcciones(lista, panel) {
   const limpias = lista.filter((a) => a && typeof a.id === 'string' && typeof a.etiqueta === 'string')
-    .map((a) => ({ id: a.id, etiqueta: a.etiqueta, icono: ICONOS.has(a.icono) ? a.icono : 'i-code', tipo: a.tipo, riesgo: a.riesgo, activo: a.activo }));
-  const firma = JSON.stringify(limpias);
+    .map((a) => ({ id: a.id, etiqueta: a.etiqueta, icono: ICONOS.has(a.icono) ? a.icono : 'i-code', tipo: a.tipo, riesgo: a.riesgo, activo: a.activo, grupo: a.grupo === 'panel' ? 'panel' : 'botonera' }));
+  const visibles = Array.isArray(panel) ? panel.filter((x) => typeof x === 'string') : null;
+  const firma = JSON.stringify([limpias, visibles]);
   if (firma === firmaAcciones) return;   // sin cambios: no se rearman los botones (perderían el «Tocá de nuevo»)
-  firmaAcciones = firma; demo.acciones = limpias; acciones();
+  firmaAcciones = firma;
+  demo.acciones = limpias.filter((a) => a.grupo === 'botonera');
+  demo.atajos = limpias.filter((a) => a.grupo === 'panel');
+  demo.panel = visibles ?? demo.atajos.map((a) => a.id);
+  acciones(); pintarPanel();
 }
+
+// Panel (FR-010, panel-v1 §4): atajos elegidos y ordenados por el Señor; los programas se registran en la PC.
+let editandoPanel = null;   // borrador: [{ id, ver }] en el orden de la lista
+function pintarPanel() {
+  const c = $('#panel-atajos');
+  if (editandoPanel) return;   // el sondeo no pisa la edición en curso
+  c.replaceChildren();
+  const porId = new Map(demo.atajos.map((a) => [a.id, a]));
+  const visibles = demo.panel.map((id) => porId.get(id)).filter(Boolean);
+  $('#panel-editar').hidden = !demo.atajos.length;
+  if (!visibles.length) {
+    c.append(el('p', 'acciones-vacio', demo.atajos.length ? 'Panel vacío: tocá «Editar» para elegir atajos.' : 'Sin atajos: se registran en acciones.json de la PC.'));
+    return;
+  }
+  visibles.forEach((a) => {
+    const b = el('button', 'accion atajo'); b.append(icono(a.icono), el('span', null, a.etiqueta));
+    b.addEventListener('click', () => (REAL ? tocarAccion(a, b) : avisar(a.etiqueta + ': hecho')));
+    c.append(b);
+  });
+}
+function pintarEdicion() {
+  const ol = $('#panel-lista'); ol.replaceChildren();
+  const porId = new Map(demo.atajos.map((a) => [a.id, a]));
+  editandoPanel.forEach((x, i) => {
+    const a = porId.get(x.id); if (!a) return;
+    const li = el('li', 'panel-fila' + (x.ver ? '' : ' oculto'));
+    const nombre = el('span', 'panel-nombre'); nombre.append(icono(a.icono), el('span', null, a.etiqueta));
+    const ver = el('button', 'boton', x.ver ? 'Ver' : 'Oculto');
+    ver.setAttribute('aria-pressed', String(x.ver)); ver.setAttribute('aria-label', `${a.etiqueta}: ${x.ver ? 'se ve' : 'oculto'}`);
+    ver.addEventListener('click', () => { x.ver = !x.ver; pintarEdicion(); });
+    const sube = el('button', 'boton', '↑'); sube.setAttribute('aria-label', 'Subir ' + a.etiqueta); sube.disabled = i === 0;
+    sube.addEventListener('click', () => { [editandoPanel[i - 1], editandoPanel[i]] = [editandoPanel[i], editandoPanel[i - 1]]; pintarEdicion(); });
+    const baja = el('button', 'boton', '↓'); baja.setAttribute('aria-label', 'Bajar ' + a.etiqueta); baja.disabled = i === editandoPanel.length - 1;
+    baja.addEventListener('click', () => { [editandoPanel[i + 1], editandoPanel[i]] = [editandoPanel[i], editandoPanel[i + 1]]; pintarEdicion(); });
+    li.append(nombre, ver, sube, baja); ol.append(li);
+  });
+}
+function modoEdicion(si) {
+  $('#panel-edicion').hidden = !si; $('#panel-atajos').hidden = si; $('#panel-editar').hidden = si;
+  if (!si) { editandoPanel = null; pintarPanel(); }
+}
+$('#panel-editar').addEventListener('click', () => {
+  const vis = demo.panel.filter((id) => demo.atajos.some((a) => a.id === id));
+  editandoPanel = [...vis.map((id) => ({ id, ver: true })), ...demo.atajos.filter((a) => !vis.includes(a.id)).map((a) => ({ id: a.id, ver: false }))];
+  modoEdicion(true); pintarEdicion();
+});
+$('#panel-cancelar').addEventListener('click', () => modoEdicion(false));
+$('#panel-guardar').addEventListener('click', async () => {
+  const visibles = editandoPanel.filter((x) => x.ver).map((x) => x.id);
+  if (!REAL) { demo.panel = visibles; modoEdicion(false); avisar('Panel guardado'); return; }
+  const g = $('#panel-guardar'); g.disabled = true;
+  const r = await Moiras.api('POST', '/api/v1/panel', { visibles });
+  g.disabled = false;
+  if (r.status === 200 && r.verificada && r.datos && Array.isArray(r.datos.visibles)) {
+    demo.panel = r.datos.visibles; firmaAcciones = ''; modoEdicion(false); avisar('Panel guardado'); Moiras.vibrar(15);
+  } else avisar(r.status === 0 || !r.verificada ? 'No se pudo: la PC no respondió' : 'No se pudo guardar el panel');
+});
 
 function acciones() {
   const c = $('#acciones'); c.replaceChildren();
@@ -380,7 +448,7 @@ if (!REAL) $('#emp-boton').addEventListener('click', () => {
 });
 
 reloj(); setInterval(reloj, 15000);
-metricas(); acciones(); hilos($('#telar-inicio'), 5); hilos($('#telar-claude'), 6); desarrollos(); panelSesion();
+metricas(); acciones(); pintarPanel(); hilos($('#telar-inicio'), 5); hilos($('#telar-claude'), 6); desarrollos(); panelSesion();
 if (ESTADO === 'emparejar') {
   mostrar('emparejar'); document.querySelector('.pestanas').hidden = true;
   $('#conexion').textContent = 'Sin emparejar'; $('#conexion').classList.add('caida');
@@ -457,7 +525,7 @@ function vigilar() {
       }
       if (r.datos && Array.isArray(r.datos.sesiones)) pintarSesiones(r.datos.sesiones);
       if (r.datos && Array.isArray(r.datos.permisos)) ponerPermisos(r.datos.permisos, r.datos.ahora);
-      if (r.datos && Array.isArray(r.datos.acciones)) ponerAcciones(r.datos.acciones);
+      if (r.datos && Array.isArray(r.datos.acciones)) ponerAcciones(r.datos.acciones, r.datos.panel);
     }
     else if (r.status === 401) { vigilando = false; await Moiras.olvidar(); pantallaEmparejar(); avisar('Este teléfono ya no está autorizado'); return; }
     else conexion(false);

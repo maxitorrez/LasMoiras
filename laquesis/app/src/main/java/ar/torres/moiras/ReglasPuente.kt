@@ -15,6 +15,8 @@ object ReglasPuente {
     private val DECISION = Regex("""^/api/v1/permisos/[A-Za-z0-9_-]{22}/decision$""")
     private val TOKEN_CONFIRMACION = Regex("""^[A-Za-z0-9_-]{16,64}$""")
     private val ACCION = Regex("""^/api/v1/acciones/[a-z0-9][a-z0-9.-]{0,39}$""")
+    private val ID_ACCION = Regex("""^[a-z0-9][a-z0-9.-]{0,39}$""")
+    private const val PANEL = "/api/v1/panel"
 
     /** Solo GET/POST a rutas de la API v1 de Cloto, sin «..», consulta ni dominio. */
     fun permitida(metodo: String, ruta: String): Boolean {
@@ -23,6 +25,8 @@ object ReglasPuente {
         if (ruta.startsWith("/api/v1/permisos")) return metodo == "POST" && DECISION.matches(ruta)
         // Botonera (acciones v1 §7): solo el id del catálogo; ningún parámetro viaja en la ruta.
         if (ruta.startsWith("/api/v1/acciones")) return metodo == "POST" && ACCION.matches(ruta) && !ruta.contains("..")
+        // Panel (panel v1 §4): solo guardar el orden de atajos
+        if (ruta.startsWith(PANEL)) return metodo == "POST" && ruta == PANEL
         if (!RUTA.matches(ruta) || ruta.contains("..")) return false
         // Emparejamientos: solo crear y confirmar (protocolo v1 §4); ya no hay consulta por id.
         if (ruta.startsWith("/api/v1/emparejamientos/")) return metodo == "POST" && CONFIRMAR.matches(ruta)
@@ -53,11 +57,25 @@ object ReglasPuente {
         return c is String && TOKEN_CONFIRMACION.matches(c)
     }
 
-    /** Ruta permitida y, si es una decisión o una acción, también su cuerpo. */
+    /** Cuerpo del panel: exactamente {visibles: [ids de acción, sin otra cosa, ≤ 40]} (panel v1 §3). */
+    fun cuerpoPanelValido(cuerpo: String): Boolean {
+        val j = try { JSONObject(cuerpo) } catch (e: Exception) { return false }
+        if (j.keys().asSequence().toSet() != setOf("visibles")) return false
+        val v = j.optJSONArray("visibles") ?: return false
+        if (v.length() > 40) return false
+        for (i in 0 until v.length()) {
+            val x = v.opt(i)
+            if (x !is String || !ID_ACCION.matches(x)) return false
+        }
+        return true
+    }
+
+    /** Ruta permitida y, si es una decisión, una acción o el panel, también su cuerpo. */
     fun solicitudPermitida(metodo: String, ruta: String, cuerpo: String?): Boolean {
         if (!permitida(metodo, ruta)) return false
         if (DECISION.matches(ruta)) return cuerpo != null && cuerpoDecisionValido(cuerpo)
         if (ACCION.matches(ruta)) return cuerpo != null && cuerpoAccionValido(cuerpo)
+        if (ruta == PANEL) return cuerpo != null && cuerpoPanelValido(cuerpo)
         return true
     }
 
