@@ -28,14 +28,22 @@ class AlmacenCredencial(context: Context) {
         return gen.generateKey()
     }
 
-    fun guardar(credencial: String) {
+    /** Guarda la credencial (cifrada) y el id de dispositivo que Cloto le asignó (protocolo v1 §2). */
+    fun guardar(credencial: String, dispositivo: String) {
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, llave()) }
         val cifrado = c.doFinal(credencial.toByteArray(Charsets.UTF_8))
         prefs.edit()
             .putString("iv", Base64.encodeToString(c.iv, Base64.NO_WRAP))
             .putString("dato", Base64.encodeToString(cifrado, Base64.NO_WRAP))
+            .putString("disp", dispositivo)
             .apply()
     }
+
+    /** Id de dispositivo (no es secreto); null si no hay emparejamiento v1. */
+    fun dispositivo(): String? = prefs.getString("disp", null)
+
+    /** Emparejado de verdad: hay credencial y dispositivo (una credencial vieja sin id no sirve). */
+    fun emparejado(): Boolean = dispositivo() != null && leer() != null
 
     fun leer(): String? {
         val iv = prefs.getString("iv", null) ?: return null
@@ -47,5 +55,5 @@ class AlmacenCredencial(context: Context) {
         } catch (e: Exception) { olvidar(); null }
     }
 
-    fun olvidar() { prefs.edit().remove("iv").remove("dato").apply() }
+    fun olvidar() { prefs.edit().remove("iv").remove("dato").remove("disp").apply() }
 }

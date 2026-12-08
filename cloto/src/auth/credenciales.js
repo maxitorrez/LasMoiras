@@ -1,14 +1,14 @@
-// T-02, T-04, T-08: credencial por dispositivo y token de hooks.
+// T-02, T-04, T-08: credencial por dispositivo (clave de firma, protocolo v1) y token de hooks.
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { firmaPedido, igualesHex } from './protocolo.js';
+
+const VENTANA_TS_MS = 30_000;
+const MEMORIA_NONCE_MS = 60_000;
+const FORMATO = /^Moiras disp=([A-Za-z0-9-]{1,64}), ts=(\d{1,16}), nonce=([0-9a-f]{32}), firma=([0-9a-f]{64})$/;
 
 /** 256 bits aleatorios en base64url (43 caracteres). */
 export function nuevaCredencial() {
   return randomBytes(32).toString('base64url');
-}
-
-/** En la PC solo se guarda esta huella, nunca la credencial. */
-export function hashCredencial(credencial) {
-  return createHash('sha256').update(String(credencial), 'utf8').digest('hex');
 }
 
 function bearer(cabecera) {
@@ -24,16 +24,45 @@ function iguales(a, b) {
   return timingSafeEqual(x, y);
 }
 
-/** Devuelve el dispositivo dueño de la credencial, o null (ausente, mala, revocada). */
-export function autenticarDispositivo(cabecera, dispositivos) {
-  const cred = bearer(cabecera);
-  if (!cred) return null;
-  const huella = hashCredencial(cred);
-  let encontrado = null;
-  for (const d of dispositivos) {
-    if (iguales(huella, d.tokenHash) && !d.revocado) encontrado = d;
+/**
+ * Verificador de pedidos firmados. Guarda la caché de nonces (60 s por dispositivo).
+ * verificar() → { estado: 'ok' | 'revocado' | 'invalido', dispositivo?, nonce? }
+ *  - 'ok': pedido auténtico de un dispositivo vigente.
+ *  - 'revocado': pedido auténtico (firma, ts y nonce válidos) de un dispositivo revocado.
+ *  - 'invalido': todo lo demás; no se distingue el motivo hacia afuera.
+ */
+export function crearVerificador({ ahora = Date.now } = {}) {
+  const vistos = new Map();   // disp → Map(nonce → ts en que se vio)
+
+  function podar(mapa, t) {
+    for (const [n, visto] of mapa) if (t - visto > MEMORIA_NONCE_MS) mapa.delete(n);
   }
-  return encontrado;
+
+  return {
+    verificar({ cabecera, metodo, ruta, cuerpo = '', dispositivos }) {
+      const invalido = { estado: 'invalido' };
+      const m = typeof cabecera === 'string' ? FORMATO.exec(cabecera) : null;
+      if (!m) return invalido;
+      const [, disp, tsTexto, nonce, firma] = m;
+      const d = dispositivos.find((x) => x.id === disp);
+      if (!d || typeof d.credencial !== 'string' || d.credencial === '') return invalido;
+
+      // La firma se calcula siempre que el dispositivo existe, para no distinguir el motivo por tiempo.
+      const esperada = firmaPedido(d.credencial, { metodo, ruta, ts: tsTexto, nonce, cuerpo });
+      const firmaOk = igualesHex(esperada, firma);
+      const t = ahora();
+      const tsOk = Number.isSafeInteger(Number(tsTexto)) && Math.abs(Number(tsTexto) - t) <= VENTANA_TS_MS;
+      if (!firmaOk || !tsOk) return invalido;
+
+      let mapa = vistos.get(disp);
+      if (!mapa) { mapa = new Map(); vistos.set(disp, mapa); }
+      podar(mapa, t);
+      if (mapa.has(nonce)) return invalido;
+      mapa.set(nonce, t);   // solo se recuerdan pedidos auténticos: un atacante no llena la caché
+
+      return d.revocado ? { estado: 'revocado', dispositivo: d, nonce } : { estado: 'ok', dispositivo: d, nonce };
+    }
+  };
 }
 
 /** El token de hooks solo vale en /hooks/v1/*. Sin token configurado, nada entra. */

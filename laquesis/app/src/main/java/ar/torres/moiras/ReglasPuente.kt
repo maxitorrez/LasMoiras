@@ -7,11 +7,42 @@ data class Separada(val credencial: String?, val cuerpo: String)
 /** Reglas puras del puente entre la interfaz web y Cloto (probadas en la JVM). */
 object ReglasPuente {
     private val RUTA = Regex("""^/api/v1/[a-z0-9][a-z0-9./-]{0,79}$""")
+    private val CONFIRMAR = Regex("""^/api/v1/emparejamientos/[0-9a-f]{32}/confirmar$""")
+    private val CODIGO = Regex("""^[0-9]{6}$""")
+    private val DISPOSITIVO = Regex("""^[A-Za-z0-9_-]{1,64}$""")
     private val CREDENCIAL = Regex("""^[A-Za-z0-9_-]{43}$""")
 
     /** Solo GET/POST a rutas de la API v1 de Cloto, sin «..», consulta ni dominio. */
-    fun permitida(metodo: String, ruta: String): Boolean =
-        (metodo == "GET" || metodo == "POST") && RUTA.matches(ruta) && !ruta.contains("..")
+    fun permitida(metodo: String, ruta: String): Boolean {
+        if (metodo != "GET" && metodo != "POST") return false
+        if (!RUTA.matches(ruta) || ruta.contains("..")) return false
+        // Emparejamientos: solo crear y confirmar (protocolo v1 §4); ya no hay consulta por id.
+        if (ruta.startsWith("/api/v1/emparejamientos/")) return metodo == "POST" && CONFIRMAR.matches(ruta)
+        return true
+    }
+
+    fun codigoValido(c: String): Boolean = CODIGO.matches(c)
+
+    /** Lo que la interfaz recibe de un pedido firmado. La credencial jamás va en `cuerpo`. */
+    data class Evaluada(val status: Int, val cuerpo: String, val verificada: Boolean, val borrarCredencial: Boolean)
+
+    /** Solo se cree una respuesta con firma válida; solo un 401 firmado borra la credencial (protocolo v1 §3). */
+    fun evaluar(credencial: String?, nonce: String, status: Int, cuerpo: String, firma: String?): Evaluada {
+        val ok = credencial != null && Protocolo.respuestaValida(credencial, nonce, status, cuerpo, firma)
+        return Evaluada(status, separarCredencial(cuerpo).cuerpo, ok, ok && status == 401)
+    }
+
+    data class Confirmada(val aprobado: Boolean, val credencial: String?, val dispositivo: String?, val cuerpo: String)
+
+    /** Respuesta de /confirmar: solo con firma de kc válida se acepta la credencial; nada llega a la interfaz. */
+    fun resolverConfirmacion(kc: String, id: String, status: Int, cuerpo: String, firma: String?): Confirmada {
+        val limpio = separarCredencial(cuerpo)
+        if (status == 200 && Protocolo.confirmacionValida(kc, id, status, cuerpo, firma) && limpio.credencial != null) {
+            val disp = try { JSONObject(cuerpo).optString("dispositivo") } catch (e: Exception) { "" }
+            if (DISPOSITIVO.matches(disp)) return Confirmada(true, limpio.credencial, disp, limpio.cuerpo)
+        }
+        return Confirmada(false, null, null, limpio.cuerpo)
+    }
 
     /** Saca la credencial de una respuesta antes de pasarla a la interfaz web. */
     fun separarCredencial(cuerpo: String): Separada {

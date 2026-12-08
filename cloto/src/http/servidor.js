@@ -1,7 +1,8 @@
-// Servidor HTTP de Cloto: chequeos de Host/Origin, autenticación y rutas v1.
+// Servidor HTTP de Cloto: chequeos de Host/Origin, autenticación firmada (protocolo v1) y rutas v1.
 import { createServer } from 'node:http';
 import { hostValido, origenValido } from './seguridad.js';
-import { autenticarDispositivo, autenticarHooks } from '../auth/credenciales.js';
+import { autenticarHooks, crearVerificador } from '../auth/credenciales.js';
+import { firmaRespuesta } from '../auth/protocolo.js';
 
 const TOPE_CUERPO = 64 * 1024;
 export const EVENTOS_HOOK = new Set([
@@ -9,15 +10,17 @@ export const EVENTOS_HOOK = new Set([
   'permission-request', 'post-tool-use', 'post-tool-use-failure'
 ]);
 
-function enviar(res, status, cuerpo) {
+/** Envía JSON. `cuerpo` ya serializado (string) se manda tal cual: la firma cubre exactamente esos bytes. */
+function enviar(res, status, cuerpo, firma) {
   res.statusCode = status;
   res.setHeader('cache-control', 'no-store');
   res.setHeader('x-content-type-options', 'nosniff');
+  if (firma) res.setHeader('x-moiras-firma', firma);
   if (cuerpo === undefined) return res.end();
   res.setHeader('content-type', 'application/json; charset=utf-8');
-  res.end(JSON.stringify(cuerpo));
+  res.end(typeof cuerpo === 'string' ? cuerpo : JSON.stringify(cuerpo));
 }
-const error = (res, status, codigo, mensaje) => enviar(res, status, { error: codigo, mensaje });
+const error = (res, status, codigo, mensaje, firma) => enviar(res, status, JSON.stringify({ error: codigo, mensaje }), firma);
 const NO_AUTORIZADO = ['no-autorizado', 'Credencial ausente o inválida.'];
 
 function leerCuerpo(req) {
@@ -28,21 +31,33 @@ function leerCuerpo(req) {
       if (total > TOPE_CUERPO) { reject(Object.assign(new Error('grande'), { status: 413 })); req.resume(); return; }
       partes.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(partes).toString('utf8')));
+    req.on('end', () => resolve(Buffer.concat(partes)));
     req.on('error', reject);
   });
 }
 
+/** Lee y parsea el cuerpo JSON; responde 413/400 y devuelve undefined si no se puede. */
+async function leerJson(req, res) {
+  try { return JSON.parse((await leerCuerpo(req)).toString('utf8')); }
+  catch (e) {
+    if (e.status === 413) error(res, 413, 'demasiado-grande', 'Cuerpo demasiado grande.');
+    else error(res, 400, 'json-invalido', 'JSON inválido.');
+    return undefined;
+  }
+}
+
 /**
  * @param {object} o
- * @param {() => object[]} o.dispositivos  dispositivos emparejados (con tokenHash)
+ * @param {() => object[]} o.dispositivos  dispositivos emparejados (con credencial)
  * @param {string} o.tokenHooks             token de los hooks de Claude Code
  * @param {{anotar: Function}} o.registro
  * @param {() => object} o.estado
  * @param {(evento: string, cuerpo: object) => object|null|Promise<object|null>} [o.alHook]
  * @param {string} o.version
+ * @param {() => number} [o.ahora]
  */
-export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null }) {
+export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null, ahora = Date.now }) {
+  const verificador = crearVerificador({ ahora });
   const srv = createServer(async (req, res) => {
     try {
       const puerto = srv.address()?.port;
@@ -50,16 +65,14 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
       if (!origenValido(req.headers.origin)) return error(res, 403, 'origen-invalido', 'Origen no permitido.');
       if (req.method === 'OPTIONS') return error(res, 405, 'metodo-no-permitido', 'Método no permitido.');
 
-      const url = new URL(req.url, 'http://127.0.0.1');
-      const ruta = url.pathname;
+      let ruta;
+      try { ruta = new URL(req.url, 'http://127.0.0.1').pathname; }
+      catch { return error(res, 400, 'url-invalida', 'URL inválida.'); }
 
-      if (ruta === '/api/v1/salud' && req.method === 'GET') return enviar(res, 200, { ok: true, version });
-
-      // FR-001: pedir y consultar un emparejamiento no requieren credencial; aprobar solo se hace en la PC.
+      // FR-001: pedir y confirmar un emparejamiento no requieren credencial; el código solo está en la pantalla de la PC.
       if (emparejador && ruta === '/api/v1/emparejamientos' && req.method === 'POST') {
-        let cuerpo;
-        try { cuerpo = JSON.parse(await leerCuerpo(req)); }
-        catch (e) { return e.status === 413 ? error(res, 413, 'demasiado-grande', 'Cuerpo demasiado grande.') : error(res, 400, 'json-invalido', 'JSON inválido.'); }
+        const cuerpo = await leerJson(req, res);
+        if (cuerpo === undefined) return;
         try {
           const p = await emparejador.pedir(cuerpo?.nombre);
           registro.anotar({ tipo: 'emparejamiento', detalle: 'pedido ' + String(cuerpo.nombre).slice(0, 40), resultado: 'pendiente' });
@@ -70,12 +83,15 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
           throw e;
         }
       }
-      const mEmp = /^\/api\/v1\/emparejamientos\/([0-9a-f]{32})$/.exec(ruta);
-      if (emparejador && mEmp && req.method === 'GET') {
-        const r = emparejador.consultar(mEmp[1]);
+      const mConf = /^\/api\/v1\/emparejamientos\/([0-9a-f]{32})\/confirmar$/.exec(ruta);
+      if (emparejador && mConf && req.method === 'POST') {
+        const cuerpo = await leerJson(req, res);
+        if (cuerpo === undefined) return;
+        if (typeof cuerpo?.prueba !== 'string') return error(res, 400, 'prueba-invalida', 'Falta la prueba.');
+        const r = emparejador.confirmar(mConf[1], cuerpo.prueba);
         if (!r) return error(res, 404, 'no-encontrado', 'Emparejamiento desconocido.');
-        if (r.credencial) registro.anotar({ tipo: 'emparejamiento', detalle: 'credencial entregada', resultado: 'aprobado' });
-        return enviar(res, 200, r);
+        registro.anotar({ tipo: 'emparejamiento', detalle: 'confirmar ' + r.status, resultado: r.status === 200 ? 'aprobado' : 'rechazado-' + r.status });
+        return enviar(res, r.status, r.cuerpo, r.firma);
       }
 
       if (ruta.startsWith('/hooks/v1/')) {
@@ -86,21 +102,37 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
         const evento = ruta.slice('/hooks/v1/'.length);
         if (!EVENTOS_HOOK.has(evento)) return error(res, 404, 'no-encontrado', 'Evento desconocido.');
         if (req.method !== 'POST') return error(res, 405, 'metodo-no-permitido', 'Método no permitido.');
-        let cuerpo;
-        try { cuerpo = JSON.parse(await leerCuerpo(req)); }
-        catch (e) { return e.status === 413 ? error(res, 413, 'demasiado-grande', 'Cuerpo demasiado grande.') : error(res, 400, 'json-invalido', 'JSON inválido.'); }
+        const cuerpo = await leerJson(req, res);
+        if (cuerpo === undefined) return;
         const respuesta = await alHook(evento, cuerpo);
         return respuesta == null ? enviar(res, 200) : enviar(res, 200, respuesta);
       }
 
       if (ruta.startsWith('/api/v1/')) {
-        const disp = autenticarDispositivo(req.headers.authorization, dispositivos());
-        if (!disp) {
+        let cuerpoCrudo;
+        try { cuerpoCrudo = await leerCuerpo(req); }
+        catch (e) { return e.status === 413 ? error(res, 413, 'demasiado-grande', 'Cuerpo demasiado grande.') : error(res, 400, 'cuerpo-invalido', 'Cuerpo inválido.'); }
+
+        const ver = req.headers.authorization === undefined && ruta === '/api/v1/salud' ? { estado: 'invalido' }
+          : verificador.verificar({ cabecera: req.headers.authorization, metodo: req.method, ruta: req.url, cuerpo: cuerpoCrudo, dispositivos: dispositivos() });
+        // La respuesta se firma con la credencial del dispositivo y el nonce del pedido (autenticación mutua).
+        const firmar = (status, texto) => (ver.dispositivo ? firmaRespuesta(ver.dispositivo.credencial, ver.nonce, status, texto) : undefined);
+        const responder = (status, cuerpo) => { const t = JSON.stringify(cuerpo); return enviar(res, status, t, firmar(status, t)); };
+
+        if (ruta === '/api/v1/salud' && req.method === 'GET') return responder(200, { ok: true, version });
+
+        if (ver.estado === 'invalido') {
           registro.anotar({ tipo: 'auth', detalle: req.method + ' ' + ruta, resultado: 'rechazado' });
           return error(res, 401, ...NO_AUTORIZADO);
         }
-        if (ruta === '/api/v1/estado' && req.method === 'GET') return enviar(res, 200, estado());
-        return error(res, 404, 'no-encontrado', 'Ruta desconocida.');
+        if (ver.estado === 'revocado') {
+          // Único 401 firmado: el teléfono solo borra su credencial ante este (revocación real).
+          registro.anotar({ tipo: 'auth', dispositivo: ver.dispositivo.id, detalle: req.method + ' ' + ruta, resultado: 'rechazado' });
+          const t = JSON.stringify({ error: NO_AUTORIZADO[0], mensaje: NO_AUTORIZADO[1] });
+          return enviar(res, 401, t, firmar(401, t));
+        }
+        if (ruta === '/api/v1/estado' && req.method === 'GET') return responder(200, estado());
+        return responder(404, { error: 'no-encontrado', mensaje: 'Ruta desconocida.' });
       }
 
       return error(res, 404, 'no-encontrado', 'Ruta desconocida.');

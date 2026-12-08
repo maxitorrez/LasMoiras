@@ -24,7 +24,7 @@ class Puente(private val almacen: AlmacenCredencial, private val vibrador: Vibra
         val id = m.optInt("id", 0)
         when (m.optString("tipo")) {
             "info" -> responder(respuesta, JSONObject().put("id", id)
-                .put("modelo", Build.MODEL ?: "Android").put("emparejado", almacen.leer() != null))
+                .put("modelo", Build.MODEL ?: "Android").put("emparejado", almacen.emparejado()))
             "olvidar" -> { almacen.olvidar(); responder(respuesta, JSONObject().put("id", id).put("ok", true)) }
             "vibrar" -> {
                 val ms = m.optLong("ms", 30).coerceIn(10, 400)
@@ -38,28 +38,61 @@ class Puente(private val almacen: AlmacenCredencial, private val vibrador: Vibra
                 val cuerpo = if (m.has("cuerpo")) m.getJSONObject("cuerpo").toString() else null
                 hilos.execute { llamar(id, metodo, ruta, cuerpo, respuesta) }
             }
+            "confirmar" -> {
+                val idEmp = m.optString("emparejamiento"); val codigo = m.optString("codigo")
+                hilos.execute { confirmar(id, idEmp, codigo, respuesta) }
+            }
         }
     }
 
-    private fun llamar(id: Int, metodo: String, ruta: String, cuerpo: String?, respuesta: JavaScriptReplyProxy) {
-        var status = 0; var texto = ""
-        try {
+    private class Resultado(val status: Int, val texto: String, val firma: String?)
+
+    /** Un pedido HTTP a Cloto; `autorizacion` va tal cual en el encabezado si no es null. */
+    private fun http(metodo: String, ruta: String, cuerpo: String?, autorizacion: String?): Resultado {
+        return try {
             val c = URL("http://127.0.0.1:5330$ruta").openConnection() as HttpURLConnection
             c.requestMethod = metodo; c.connectTimeout = 2000; c.readTimeout = 5000
-            almacen.leer()?.let { c.setRequestProperty("Authorization", "Bearer $it") }
+            autorizacion?.let { c.setRequestProperty("Authorization", it) }
             if (cuerpo != null) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write(cuerpo.toByteArray(Charsets.UTF_8)) }
             }
-            status = c.responseCode
-            texto = (if (status >= 400) c.errorStream else c.inputStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            val status = c.responseCode
+            val texto = (if (status >= 400) c.errorStream else c.inputStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            val firma = c.getHeaderField("X-Moiras-Firma")
             c.disconnect()
-        } catch (e: Exception) { status = 0; texto = "sin-conexion" }
+            Resultado(status, texto, firma)
+        } catch (e: Exception) { Resultado(0, "sin-conexion", null) }
+    }
 
-        val sep = ReglasPuente.separarCredencial(texto)
-        sep.credencial?.let { almacen.guardar(it) }
-        responder(respuesta, JSONObject().put("id", id).put("status", status).put("cuerpo", sep.cuerpo))
+    /** Pedido firmado (protocolo v1 §2); la respuesta solo se cree con firma válida (§3). */
+    private fun llamar(id: Int, metodo: String, ruta: String, cuerpo: String?, respuesta: JavaScriptReplyProxy) {
+        val credencial = almacen.leer()
+        val disp = almacen.dispositivo()
+        val nonce = Protocolo.nonceAleatorio()
+        val auth = if (credencial != null && disp != null)
+            Protocolo.encabezado(disp, credencial, metodo, ruta, System.currentTimeMillis(), nonce, cuerpo ?: "")
+        else null
+        val r = http(metodo, ruta, cuerpo, auth)
+        // status 0 = sin respuesta de red: no hay nada que verificar ni que borrar
+        val e = ReglasPuente.evaluar(if (auth != null) credencial else null, nonce, r.status, r.texto, r.firma)
+        if (e.borrarCredencial) almacen.olvidar()
+        responder(respuesta, JSONObject().put("id", id).put("status", e.status).put("cuerpo", e.cuerpo).put("verificada", e.verificada))
+    }
+
+    /** Confirma el emparejamiento con el código escrito (protocolo v1 §4). kc y la credencial no salen de acá. */
+    private fun confirmar(id: Int, idEmp: String, codigo: String, respuesta: JavaScriptReplyProxy) {
+        val ruta = "/api/v1/emparejamientos/$idEmp/confirmar"
+        if (!ReglasPuente.permitida("POST", ruta) || !ReglasPuente.codigoValido(codigo)) {
+            responder(respuesta, JSONObject().put("id", id).put("status", 0).put("cuerpo", "datos-invalidos").put("aprobado", false)); return
+        }
+        val kc = Protocolo.claveCodigo(codigo, idEmp)
+        val cuerpo = JSONObject().put("prueba", Protocolo.pruebaConfirmacion(kc, idEmp)).toString()
+        val r = http("POST", ruta, cuerpo, null)
+        val c = ReglasPuente.resolverConfirmacion(kc, idEmp, r.status, r.texto, r.firma)
+        if (c.aprobado) almacen.guardar(c.credencial!!, c.dispositivo!!)
+        responder(respuesta, JSONObject().put("id", id).put("status", r.status).put("cuerpo", c.cuerpo).put("aprobado", c.aprobado))
     }
 
     private fun responder(r: JavaScriptReplyProxy, json: JSONObject) {

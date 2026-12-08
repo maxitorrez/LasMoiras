@@ -68,6 +68,12 @@
     <h1>Conectá el teléfono a la PC por USB</h1>
     <p id="emp-texto">Tocá «Emparejar» y confirmá en la PC el mismo código.</p>
     <p class="codigo" id="emp-codigo" hidden></p>
+    <form class="emp-form" id="emp-form" hidden autocomplete="off">
+      <label for="emp-entrada">Código de 6 dígitos que muestra la PC</label>
+      <input id="emp-entrada" class="emp-entrada" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" aria-describedby="emp-error">
+      <p class="emp-error" id="emp-error" role="alert"></p>
+      <button class="boton primario" id="emp-confirmar" type="submit">Confirmar</button>
+    </form>
     <button class="boton primario" id="emp-boton">Emparejar</button>
   </section>
 </main>

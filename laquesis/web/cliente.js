@@ -26,7 +26,14 @@
   async function api(metodo, ruta, cuerpo) {
     const r = await enviar({ tipo: 'api', metodo, ruta, ...(cuerpo ? { cuerpo } : {}) });
     let datos = null; try { datos = JSON.parse(r.cuerpo); } catch { datos = null; }
-    return { status: r.status, datos };
+    return { status: r.status, datos, verificada: r.verificada === true };
+  }
+
+  // La parte nativa calcula la prueba con el código y verifica la firma de la PC; acá no vuelve ninguna credencial.
+  async function confirmar(emparejamiento, codigo) {
+    const r = await enviar({ tipo: 'confirmar', emparejamiento, codigo });
+    let datos = null; try { datos = JSON.parse(r.cuerpo); } catch { datos = null; }
+    return { status: r.status, datos, aprobado: r.aprobado === true };
   }
 
   window.Moiras = {
@@ -34,6 +41,7 @@
     info: () => enviar({ tipo: 'info' }),
     olvidar: () => enviar({ tipo: 'olvidar' }),
     vibrar: (ms) => { if (real) window.moiras.postMessage(JSON.stringify({ tipo: 'vibrar', ms })); else if (navigator.vibrate) navigator.vibrate(ms); },
-    api
+    api,
+    confirmar
   };
 })();

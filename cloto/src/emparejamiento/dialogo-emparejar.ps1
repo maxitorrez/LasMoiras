@@ -1,4 +1,5 @@
-﻿# Las Moiras — VEN-001: confirmar un dispositivo nuevo. Imprime "permitir" o "rechazar".
+﻿# Las Moiras — VEN-001: muestra el código para escribirlo en el teléfono (protocolo v1). No aprueba nada.
+# Imprime "cancelar" (botón o cerrar) o "vencido" (se agotó el plazo). Node la cierra sola al confirmarse.
 # Los datos llegan por variables de entorno (nunca por la línea de comando ni interpolados en código).
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -18,7 +19,7 @@ $f = New-Object System.Windows.Forms.Form
 $f.Text = 'Las Moiras — emparejar dispositivo'
 $f.StartPosition = 'CenterScreen'; $f.TopMost = $true
 $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
-$f.ClientSize = New-Object System.Drawing.Size(460, 290)
+$f.ClientSize = New-Object System.Drawing.Size(460, 300)
 $f.BackColor = $fondo; $f.ForeColor = $lana
 $f.Font = New-Object System.Drawing.Font('Segoe UI', 10)
 
@@ -37,28 +38,26 @@ if ($series.Count -gt 0) {
 } else {
   Etiqueta 'Atención: no hay ningún teléfono conectado por USB. Este pedido puede no venir de tu teléfono.' 52 10 $alerta $true | Out-Null
 }
-Etiqueta '¿El código coincide con el que muestra el teléfono?' 96 10 $tenue $false | Out-Null
-Etiqueta ($codigo.Substring(0,3) + ' ' + $codigo.Substring(3)) 122 26 $lana $true | Out-Null
-$cuenta = Etiqueta '' 186 9 $tenue $false
+Etiqueta 'Escribilo en el teléfono:' 96 10 $tenue $false | Out-Null
+$grande = Etiqueta ($codigo.Substring(0,3) + ' ' + $codigo.Substring(3)) 122 36 $lana $true
+$grande.Height = 70
+$cuenta = Etiqueta '' 200 9 $tenue $false
 
-$rechazar = New-Object System.Windows.Forms.Button
-$rechazar.Text = 'Rechazar'; $rechazar.Left = 20; $rechazar.Top = 228; $rechazar.Width = 200; $rechazar.Height = 44
-$rechazar.FlatStyle = 'Flat'; $rechazar.ForeColor = $lana
-$rechazar.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
-$permitir = New-Object System.Windows.Forms.Button
-$permitir.Text = 'Permitir'; $permitir.Left = 240; $permitir.Top = 228; $permitir.Width = 200; $permitir.Height = 44
-$permitir.FlatStyle = 'Flat'; $permitir.BackColor = $lana; $permitir.ForeColor = $fondo
-$permitir.DialogResult = [System.Windows.Forms.DialogResult]::OK
-$f.Controls.AddRange(@($rechazar, $permitir))
-$f.AcceptButton = $rechazar; $f.CancelButton = $rechazar   # Enter y Esc rechazan
-$f.ActiveControl = $rechazar
+$cancelar = New-Object System.Windows.Forms.Button
+$cancelar.Text = 'Cancelar'; $cancelar.Left = 120; $cancelar.Top = 236; $cancelar.Width = 220; $cancelar.Height = 44
+$cancelar.FlatStyle = 'Flat'; $cancelar.ForeColor = $lana
+$cancelar.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+$f.Controls.Add($cancelar)
+$f.AcceptButton = $cancelar; $f.CancelButton = $cancelar   # Enter y Esc cancelan
+$f.ActiveControl = $cancelar
 
+$script:vencido = $false
 $restante = $plazo
 $reloj = New-Object System.Windows.Forms.Timer; $reloj.Interval = 1000
-$cuenta.Text = "Se rechaza solo en $restante s."
-$reloj.Add_Tick({ $script:restante--; $cuenta.Text = "Se rechaza solo en $script:restante s."; if ($script:restante -le 0) { $f.DialogResult = [System.Windows.Forms.DialogResult]::Cancel; $f.Close() } })
+$cuenta.Text = "Se cierra sola en $restante s."
+$reloj.Add_Tick({ $script:restante--; $cuenta.Text = "Se cierra sola en $script:restante s."; if ($script:restante -le 0) { $script:vencido = $true; $f.DialogResult = [System.Windows.Forms.DialogResult]::Cancel; $f.Close() } })
 $reloj.Start()
 
-$r = $f.ShowDialog()
+[void]$f.ShowDialog()
 $reloj.Stop()
-if ($r -eq [System.Windows.Forms.DialogResult]::OK) { 'permitir' } else { 'rechazar' }
+if ($script:vencido) { 'vencido' } else { 'cancelar' }

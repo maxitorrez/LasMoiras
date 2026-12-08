@@ -1,4 +1,5 @@
-// Ventana de confirmación en Windows (VEN-001). El script es fijo; los datos van por variables de entorno.
+// Ventana de la PC (VEN-001): muestra el código para escribirlo en el teléfono. El script es fijo; los datos van
+// por variables de entorno. No aprueba nada: solo se cancela o se vence, y Node la cierra al confirmarse.
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -16,16 +17,27 @@ export function argumentosDialogo({ nombre, codigo, series, plazoS }) {
   };
 }
 
-/** Abre la ventana y resuelve 'permitir' o 'rechazar' (cerrar, vencer o fallar = rechazar). */
-export function confirmarEnPC(datos) {
+/**
+ * Abre la ventana. `termino` resuelve 'cancelar' (botón, cerrar o fallo), 'vencido' (se agotó el plazo)
+ * o 'cerrada' (la cerró Node con cerrar(), matando el proceso que lanzó).
+ */
+export function abrirVentana(datos, { lanzar = spawn } = {}) {
   const { comando, argumentos, opciones } = argumentosDialogo(datos);
-  return new Promise((resolve) => {
-    let salida = '';
-    const p = spawn(comando, argumentos, { ...opciones, stdio: ['ignore', 'pipe', 'ignore'] });
+  let salida = ''; let cerradaPorNodo = false;
+  const p = lanzar(comando, argumentos, { ...opciones, stdio: ['ignore', 'pipe', 'ignore'] });
+  const termino = new Promise((resolve) => {
     p.stdout.on('data', (c) => { salida += c; });
-    p.on('error', () => resolve('rechazar'));
-    p.on('exit', () => resolve(salida.trim() === 'permitir' ? 'permitir' : 'rechazar'));
+    p.on('error', () => resolve('cancelar'));
+    p.on('exit', () => resolve(cerradaPorNodo ? 'cerrada' : (salida.trim() === 'vencido' ? 'vencido' : 'cancelar')));
   });
+  return {
+    termino,
+    cerrar() {
+      if (cerradaPorNodo) return;
+      cerradaPorNodo = true;
+      try { p.kill(); } catch { /* ya terminó */ }
+    }
+  };
 }
 
 /** Series de los teléfonos conectados por adb (estado «device»). */

@@ -254,11 +254,19 @@ function conexion(ok) {
     document.body.classList.add('sin-conexion');
   }
 }
+function noVerificada() {
+  const c = $('#conexion');
+  c.textContent = 'PC no verificada'; c.classList.add('caida');
+  $('#franja').hidden = true; document.body.classList.remove('sin-conexion');
+}
 function vigilar() {
   if (vigilando) return; vigilando = true;
   const vuelta = async () => {
     const r = await Moiras.api('GET', '/api/v1/estado');
-    if (r.status === 200) {
+    if (r.status !== 0 && !r.verificada) {
+      // Respuesta sin firma válida (protocolo v1 §3): no se usa y no se borra nada.
+      noVerificada();
+    } else if (r.status === 200) {
       conexion(true);
       const pc = r.datos && r.datos.pc;
       if (pc) {
@@ -277,8 +285,14 @@ let modelo = 'Teléfono';
 function pantallaEmparejar() {
   mostrar('emparejar'); document.querySelector('.pestanas').hidden = true;
   $('#conexion').textContent = 'Sin emparejar'; $('#conexion').classList.add('caida');
-  $('#emp-codigo').hidden = true; $('#emp-boton').disabled = false; $('#emp-boton').textContent = 'Emparejar';
-  $('#emp-texto').textContent = 'Tocá «Emparejar» y confirmá en la PC el mismo código.';
+  $('#emp-codigo').hidden = true; $('#emp-form').hidden = true; $('#emp-boton').hidden = false;
+  $('#emp-boton').disabled = false; $('#emp-boton').textContent = 'Emparejar';
+  $('#emp-texto').textContent = 'Tocá «Emparejar»: la PC mostrará un código de 6 dígitos para escribir acá.';
+}
+function empReintentar(texto) {
+  $('#emp-form').hidden = true; $('#emp-boton').hidden = false;
+  $('#emp-texto').textContent = texto;
+  $('#emp-boton').disabled = false; $('#emp-boton').textContent = 'Reintentar';
 }
 async function emparejar() {
   $('#emp-boton').disabled = true; $('#emp-texto').textContent = 'Pidiendo a la PC…';
@@ -288,25 +302,43 @@ async function emparejar() {
       : r.status === 429 ? 'Ya hay un emparejamiento en curso: esperá un momento y reintentá.' : 'La PC rechazó el pedido.';
     $('#emp-boton').disabled = false; $('#emp-boton').textContent = 'Reintentar'; return;
   }
-  const { id, codigo } = r.datos;
-  $('#emp-codigo').hidden = false; $('#emp-codigo').textContent = codigo.slice(0, 3) + ' ' + codigo.slice(3);
-  $('#emp-texto').textContent = 'Confirmá este código en la ventana que se abrió en la PC.';
-  for (;;) {
-    await new Promise((res) => setTimeout(res, 1000));
-    const e = await Moiras.api('GET', '/api/v1/emparejamientos/' + id);
-    const estado = e.datos && e.datos.estado;
-    if (estado === 'pendiente' || e.status === 0) continue;
-    if (estado === 'aprobado') {
-      document.querySelector('.pestanas').hidden = false; mostrar('inicio'); conexion(true);
-      avisar('Emparejado: ' + modelo); Moiras.vibrar(60); vigilar(); return;
-    }
-    $('#emp-codigo').hidden = true;
-    $('#emp-texto').textContent = estado === 'vencido' ? 'Se venció el tiempo. Reintentá.' : 'Emparejamiento cancelado en la PC.';
-    $('#emp-boton').disabled = false; $('#emp-boton').textContent = 'Reintentar'; return;
+  // El código ya no viaja: está en la pantalla de la PC y se escribe acá (protocolo v1 §4).
+  idEmparejamiento = r.datos.id;
+  $('#emp-boton').hidden = true; $('#emp-form').hidden = false;
+  $('#emp-texto').textContent = 'Mirá la pantalla de la PC y escribí el código acá.';
+  $('#emp-error').textContent = ''; $('#emp-entrada').value = ''; $('#emp-entrada').focus();
+}
+let idEmparejamiento = null, enviandoCodigo = false;
+async function confirmarCodigo(ev) {
+  ev.preventDefault();
+  if (enviandoCodigo || !idEmparejamiento) return;
+  const codigo = $('#emp-entrada').value.trim();
+  if (!/^[0-9]{6}$/.test(codigo)) { $('#emp-error').textContent = 'El código tiene 6 dígitos.'; return; }
+  enviandoCodigo = true; $('#emp-confirmar').disabled = true; $('#emp-error').textContent = '';
+  const r = await Moiras.confirmar(idEmparejamiento, codigo);
+  enviandoCodigo = false; $('#emp-confirmar').disabled = false;
+  if (r.aprobado) {
+    idEmparejamiento = null;
+    document.querySelector('.pestanas').hidden = false; mostrar('inicio'); conexion(true);
+    avisar('Emparejado: ' + modelo); Moiras.vibrar(60); vigilar(); return;
+  }
+  const estado = r.datos && r.datos.estado;
+  if (r.status === 403 && estado === 'codigo-incorrecto') {
+    const n = Number(r.datos.intentos);
+    $('#emp-error').textContent = 'Código incorrecto, te quedan ' + n + (n === 1 ? ' intento' : ' intentos');
+    $('#emp-entrada').value = ''; $('#emp-entrada').focus();
+  } else if (r.status === 409) {
+    idEmparejamiento = null;
+    empReintentar('Se canceló o venció el emparejamiento: reintentá.');
+  } else if (r.status === 0) {
+    $('#emp-error').textContent = 'No encuentro la PC: revisá el cable y que Cloto esté abierto.';
+  } else {
+    $('#emp-error').textContent = 'No pude verificar la respuesta de la PC. Probá de nuevo.';
   }
 }
 if (REAL) {
   $('#emp-boton').addEventListener('click', emparejar);
+  $('#emp-form').addEventListener('submit', confirmarCodigo);
   Moiras.info().then((info) => {
     modelo = info.modelo || modelo;
     if (info.emparejado) { mostrar('inicio'); vigilar(); } else pantallaEmparejar();

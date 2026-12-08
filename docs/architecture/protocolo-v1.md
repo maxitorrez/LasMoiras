@@ -47,6 +47,13 @@ El teléfono **solo cree** una respuesta con firma válida. Sin firma o con firm
 - **I-2:** `protegerArchivoWindows` revisa el código de salida de `icacls` y devuelve si funcionó.
 - Al cerrar Cloto (SIGINT/SIGTERM/exit) se quita el túnel: `adb -s <serie> reverse --remove tcp:5330`.
 
+## Precisiones de la implementación (T-02, revisadas por Ares 2026-12-08)
+1. **Cuándo se firma un 401:** solo si el pedido es auténtico (firma, ts y nonce válidos) y el dispositivo está revocado. Un 401 de un pedido con firma rota o fuera de ventana **no** se firma: si no, un impostor podría reenviar un pedido alterado al Cloto real y obtener un «401 firmado» que borre la credencial del teléfono. (Más estricto que §3; compatible con el teléfono, que solo borra ante 401 firmado.)
+2. **403/409 de `/confirmar` sin firma:** firmar un 403 con kc sería un oráculo para probar los 10⁶ códigos fuera de línea.
+3. **RUTA firmada** = la ruta pedida tal cual (con consulta si la hubiera); el teléfono firma la misma cadena que envía.
+4. `prueba` que no es texto → 400 sin gastar intento; texto con formato raro → cuenta como intento.
+5. Riesgo conocido: si el reloj del teléfono se corre más de 30 s, todo pedido da 401 sin firma y el teléfono muestra «PC no verificada» (no borra nada).
+
 ## Vectores de prueba (calculados con `node:crypto` el 2026-12-08; usar tal cual en las pruebas)
 Credencial de prueba `K = q7Zx3pW9mN2vB8kL4hJ6tR1yU5oI0eA3sD7fG2cX9bQ`
 

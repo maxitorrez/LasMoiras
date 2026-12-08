@@ -161,6 +161,12 @@ body.sin-conexion .urdimbre, body.sin-conexion .trama, body.sin-conexion .pesa {
 .ico.grande { width: 44px; height: 44px; color: var(--lana); }
 .emparejar h1 { font-size: 22px; }
 .emparejar p { color: var(--tenue); max-width: 46ch; }
+.emp-form { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.emp-form[hidden] { display: none; }
+.emp-form label { color: var(--tenue); font-size: 15px; }
+.emp-entrada { width: 12ch; min-height: 48px; padding: 0 12px; text-align: center; font: 700 28px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .3em; color: var(--lana); background: var(--lana-oscura-2); border: 1px solid var(--tenue); border-radius: var(--r); font-variant-numeric: tabular-nums; }
+.emp-entrada:focus-visible { outline: 2px solid var(--lana); outline-offset: 2px; }
+.emp-error { min-height: 1.35em; color: var(--granada-texto) !important; font-weight: 600; }
 .codigo { font-size: 40px; font-weight: 700; letter-spacing: .12em; color: var(--lana) !important; font-variant-numeric: tabular-nums; }
 
 /* Átropos: el hilo que espera baja hasta la tarjeta */

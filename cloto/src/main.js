@@ -4,7 +4,8 @@ import { crearServidor } from './http/servidor.js';
 import { crearRegistro } from './registro/registro.js';
 import { crearAlmacen } from './almacen/dispositivos.js';
 import { crearEmparejador } from './emparejamiento/emparejamiento.js';
-import { confirmarEnPC, seriesAdb } from './emparejamiento/dialogo-pc.js';
+import { abrirVentana, seriesAdb } from './emparejamiento/dialogo-pc.js';
+import { spawnSync } from 'node:child_process';
 import { PUERTO, RUTA_DISPOSITIVOS, RUTA_REGISTRO, rutaAdb } from './config.js';
 import { crearVigiaReverse, ejecutarAdb } from './adb/reverso.js';
 import { crearEstadoPC } from './metricas/estado-pc.js';
@@ -12,16 +13,19 @@ import { crearMuestreador } from './metricas/muestreador.js';
 
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const registro = crearRegistro(RUTA_REGISTRO);
-const almacen = crearAlmacen(RUTA_DISPOSITIVOS);
+setInterval(() => registro.vaciar(), 60_000).unref();   // los rechazos de autenticación se escriben una vez por minuto
+const almacen = crearAlmacen(RUTA_DISPOSITIVOS, {
+  avisar: (m) => { console.warn('Aviso: ' + m); registro.anotar({ tipo: 'almacen', detalle: m, resultado: 'aviso' }); }
+});
 const tokenHooks = process.env.LASMOIRAS_HOOK_TOKEN || '';
 if (!tokenHooks) console.warn('Aviso: LASMOIRAS_HOOK_TOKEN no está definido; los hooks de Claude Code serán rechazados.');
 
 const emparejador = crearEmparejador({
   dispositivosAdb: () => seriesAdb(rutaAdb()),
-  confirmar: confirmarEnPC,
+  abrirVentana,
   guardarDispositivo: (d) => {
-    almacen.agregar(d);
-    registro.anotar({ tipo: 'emparejamiento', dispositivo: d.id, detalle: `${d.nombre} (${d.serie ?? 'sin serie'})`, resultado: 'permitido' });
+    const { protegido } = almacen.agregar(d);
+    registro.anotar({ tipo: 'emparejamiento', dispositivo: d.id, detalle: `${d.nombre} (${d.serie ?? 'sin serie'})`, resultado: protegido ? 'permitido' : 'permitido-sin-acl' });
   }
 });
 
@@ -31,9 +35,16 @@ const estadoPC = crearEstadoPC({ muestreo: muestreador.ultimo });
 estadoPC.actualizar();
 setInterval(() => { estadoPC.actualizar(); }, 2000).unref();
 const estado = () => ({ pc: estadoPC.pc() });
-process.on('SIGINT', () => { muestreador.detener(); process.exit(0); });
-process.on('SIGTERM', () => { muestreador.detener(); process.exit(0); });
-process.on('exit', () => muestreador.detener());
+// Al cerrar se quita el túnel (adb reverse --remove) para no dejar el puerto del teléfono apuntando a la PC.
+let vigia = null;
+function cerrarTodo() {
+  muestreador.detener();
+  vigia?.cerrar();
+  registro.vaciar();
+}
+process.on('SIGINT', () => { cerrarTodo(); process.exit(0); });
+process.on('SIGTERM', () => { cerrarTodo(); process.exit(0); });
+process.on('exit', cerrarTodo);
 
 const srv = crearServidor({ dispositivos: almacen.listar, tokenHooks, registro, estado, version: VERSION, emparejador });
 srv.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `El puerto ${PUERTO} está ocupado.` : e.message); process.exit(1); });
@@ -41,11 +52,13 @@ srv.listen(PUERTO, '127.0.0.1', () => {
   registro.anotar({ tipo: 'arranque', detalle: `v${VERSION} en 127.0.0.1:${PUERTO}`, resultado: 'ok' });
   console.log(`Cloto v${VERSION} escuchando en http://127.0.0.1:${PUERTO}`);
   if (process.env.LASMOIRAS_SIN_ADB !== '1') {
-    crearVigiaReverse({
+    vigia = crearVigiaReverse({
       puerto: PUERTO,
       series: () => seriesAdb(rutaAdb()),
       ejecutar: ejecutarAdb(rutaAdb()),
+      quitar: (args) => spawnSync(rutaAdb(), args, { shell: false, stdio: 'ignore', timeout: 5000, windowsHide: true }).status,
       avisar: (m) => { console.log(m); registro.anotar({ tipo: 'adb', detalle: m, resultado: 'info' }); }
-    }).iniciar();
+    });
+    vigia.iniciar();
   }
 });
