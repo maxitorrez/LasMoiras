@@ -8,7 +8,8 @@ const TOPE_CUERPO = 64 * 1024;           // API del teléfono
 const TOPE_CUERPO_HOOKS = 1024 * 1024;   // hooks: un Write grande no debe dar 413 (eso le quita el aviso al Señor)
 const ID_PERMISO = /^\/api\/v1\/permisos\/([A-Za-z0-9_-]{1,64})\/decision$/;
 const RUTA_ACCION = /^\/api\/v1\/acciones\/([^/]{0,200})$/;   // el id lo valida el ejecutor contra el catálogo (404 si no es)
-const CON_EFECTO = (ruta, metodo) => metodo === 'POST' && (RUTA_ACCION.test(ruta) || ID_PERMISO.test(ruta) || ruta === '/api/v1/panel');
+const RUTA_DESARROLLO = /^\/api\/v1\/desarrollos\/([^/]{1,200})\/([^/]{1,40})$/;   // id y acción los valida el ejecutor (404)
+const CON_EFECTO = (ruta, metodo) => metodo === 'POST' && (RUTA_ACCION.test(ruta) || ID_PERMISO.test(ruta) || RUTA_DESARROLLO.test(ruta) || ruta === '/api/v1/panel');
 export const EVENTOS_HOOK = new Set([
   'session-start', 'session-end', 'notification', 'stop', 'subagent-start', 'subagent-stop',
   'permission-request', 'pre-tool-use', 'post-tool-use', 'post-tool-use-failure'
@@ -60,11 +61,12 @@ async function leerJson(req, res, tope) {
  * @param {{alHook: Function, pendientes: Function, decidir: Function}} [o.atropos]  permisos (FR-005): decide los PermissionRequest y expone la decisión del teléfono
  * @param {{lista: Function, ejecutar: Function}} [o.acciones]  botonera (FR-007): solo ids del catálogo
  * @param {{todos: () => Record<string, string>}} [o.logos]  logos a color de los atajos (panel-v1 §5)
+ * @param {{lista: Function, ejecutar: Function}} [o.desarrollos]  desarrollos en curso (FR-008, desarrollos-v1)
  * @param {string} o.version
  * @param {() => number} [o.ahora]
  * @param {number} [o.arranque]  T-22: en rutas con efecto se rechazan pedidos firmados antes de este instante
  */
-export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null, atropos = null, acciones = null, panel = null, logos = null, ahora = Date.now, arranque = ahora() }) {
+export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null, atropos = null, acciones = null, panel = null, logos = null, desarrollos = null, ahora = Date.now, arranque = ahora() }) {
   const verificador = crearVerificador({ ahora });
   const srv = createServer(async (req, res) => {
     try {
@@ -177,6 +179,20 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
             catch { return responder(400, { error: 'json-invalido', mensaje: 'JSON inválido.' }); }
           }
           const r = await acciones.ejecutar(mAccion[1], cuerpo, ver.dispositivo.id);
+          return responder(r.status, r.cuerpo);
+        }
+        if (desarrollos && ruta === '/api/v1/desarrollos' && req.method === 'GET') {
+          return responder(200, { desarrollos: await desarrollos.lista() });
+        }
+        const mDes = RUTA_DESARROLLO.exec(ruta);
+        if (desarrollos && mDes && req.method === 'POST') {
+          // FR-008: solo id y acción; carpetas, programas y comandos los resuelve la PC (desarrollos-v1 §2)
+          let cuerpo = null;
+          if (cuerpoCrudo.length > 0) {
+            try { cuerpo = JSON.parse(cuerpoCrudo.toString('utf8')); }
+            catch { return responder(400, { error: 'json-invalido', mensaje: 'JSON inválido.' }); }
+          }
+          const r = await desarrollos.ejecutar(mDes[1], mDes[2], cuerpo, ver.dispositivo.id);
           return responder(r.status, r.cuerpo);
         }
         const mPermiso = ID_PERMISO.exec(ruta);

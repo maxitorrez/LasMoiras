@@ -44,6 +44,8 @@
     // Aviso nativo: la interfaz solo dice «hay un permiso nuevo» / «ya no hay»; el nativo no recibe datos del permiso
     permisoNuevo: () => { if (real) window.moiras.postMessage(JSON.stringify({ tipo: 'permiso-nuevo' })); },
     permisoFin: () => { if (real) window.moiras.postMessage(JSON.stringify({ tipo: 'permiso-fin' })); },
+    // Página de un servidor (desarrollos v1 §4): el nativo la abre en Chrome solo si Cloto informó ese puerto «listo»
+    abrirPagina: async (puerto) => (real ? (await enviar({ tipo: 'abrir-pagina', puerto })).ok === true : false),
     api,
     confirmar
   };

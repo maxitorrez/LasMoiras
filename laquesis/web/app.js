@@ -317,17 +317,89 @@ function panelSesion() {
   todas.append(ul); p.append(todas);
 }
 
+// Desarrollos en curso (FR-008, desarrollos-v1 §4): la PC lista y resuelve carpetas, programas y servidores;
+// el teléfono solo manda id + acción. La página de un servidor se abre en Chrome (nunca en este WebView).
+const abiertosDes = new Set();   // proyectos desplegados: el sondeo no los cierra
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+function fechaCorta(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  if (!m) return '';
+  const hoy = new Date(); const esHoy = +m[1] === hoy.getFullYear() && +m[2] === hoy.getMonth() + 1 && +m[3] === hoy.getDate();
+  return esHoy ? 'hoy' : `${+m[3]} ${MESES[+m[2] - 1]}`;
+}
+let firmaDes = '';
+async function pedirDesarrollos() {
+  if (!REAL) return null;
+  const r = await Moiras.api('GET', '/api/v1/desarrollos');
+  if (r.status !== 200 || !r.verificada || !r.datos || !Array.isArray(r.datos.desarrollos)) return null;
+  const lista = r.datos.desarrollos.filter((d) => d && typeof d.id === 'string').map((d) => ({
+    id: d.id, estado: typeof d.estado === 'string' ? d.estado : '', fecha: fechaCorta(d.actualizado),
+    servidor: d.servidor && typeof d.servidor === 'object' ? { estado: String(d.servidor.estado), puerto: d.servidor.puerto, detalle: d.servidor.detalle } : null
+  }));
+  const firma = JSON.stringify(lista);
+  if (firma !== firmaDes) { firmaDes = firma; demo.desarrollos = lista; desarrollos(); }
+  return lista;
+}
+setInterval(() => { if (REAL && !document.hidden && !$('#vista-desarrollos').hidden) pedirDesarrollos(); }, 2000);
+
+async function abrirServidor(id) {
+  const l = await pedirDesarrollos();   // el nativo solo abre puertos de una lista verificada con «listo»
+  const s = l && l.find((d) => d.id === id)?.servidor;
+  if (!s || s.estado !== 'listo') return avisar('El servidor no está listo');
+  if (await Moiras.abrirPagina(s.puerto)) avisar('Abriendo la página en Chrome'); else avisar('No se pudo abrir la página');
+}
+async function esperarServidor(id) {
+  const hasta = Date.now() + 35000;
+  while (Date.now() < hasta) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const s = (await pedirDesarrollos())?.find((d) => d.id === id)?.servidor;
+    if (s?.estado === 'listo') return abrirServidor(id);
+    if (s?.estado === 'fallo') return avisar('No se pudo: ' + (s.detalle || 'El servidor no arrancó'));
+  }
+  avisar('No se pudo: El servidor no arrancó');
+}
+const NOMBRE_ACCION = { claude: 'Claude Code', vscode: 'VS Code', servidor: 'Servidor' };
+async function tocarDes(d, accion, b) {
+  if (!REAL) { avisar('Abriendo en la PC…'); setTimeout(() => avisar('Listo: ' + NOMBRE_ACCION[accion] + ' abierto'), 1200); return; }
+  if (b._ocupado) return;
+  b._ocupado = true; Moiras.vibrar(20);
+  const r = await Moiras.api('POST', `/api/v1/desarrollos/${d.id}/${accion}`, {});
+  b._ocupado = false;
+  const x = r.datos || {};
+  if (r.status === 0 || !r.verificada) return fallaBoton(b, 'la PC no respondió');
+  if (r.status === 404) return fallaBoton(b, 'la PC ya no tiene ese desarrollo');
+  if (r.status === 429) return fallaBoton(b, 'demasiados toques seguidos');
+  if (r.status !== 200) return fallaBoton(b, 'respuesta inesperada (' + r.status + ')');
+  if (x.resultado === 'hecho') { Moiras.vibrar(15); return avisar('Listo: ' + NOMBRE_ACCION[accion] + ' abierto en la PC'); }
+  if (x.resultado === 'confirmar-en-pc') return avisar('Confirmá el servidor en la PC y tocá «Servidor» de nuevo');
+  if (x.resultado === 'listo') return abrirServidor(d.id);
+  if (x.resultado === 'arrancando') { avisar('Arrancando el servidor…'); return esperarServidor(d.id); }
+  fallaBoton(b, x.detalle || 'no se pudo abrir');
+}
+
 function desarrollos() {
   const ul = $('#lista-des'); ul.replaceChildren();
   if (!demo.desarrollos.length) { ul.append(el('li', 'vacio', 'No hay desarrollos en curso en P:\\Desarrollos. Un proyecto aparece cuando tiene resumen/RESUMEN.md.')); return; }
   demo.desarrollos.forEach((d) => {
-    const li = el('li', 'des'); const b = el('button'); b.setAttribute('aria-expanded', 'false');
+    const li = el('li', 'des'); const b = el('button');
+    const abierto = abiertosDes.has(d.id); b.setAttribute('aria-expanded', String(abierto));
     const izq = el('span'); izq.append(el('span', 'nom', d.id), el('br'), el('span', 'info', d.estado)); b.append(izq, el('span', 'info', d.fecha));
-    const bot = el('div', 'botones'); bot.hidden = true;
-    const accionDes = (txt, ic, fin) => { const x = el('button', 'boton'); x.append(icono(ic), txt); x.addEventListener('click', () => { avisar('Abriendo en la PC…'); setTimeout(() => avisar(fin), 1200); }); return x; };
-    bot.append(accionDes('Claude Code', 'i-claude', 'Listo: Claude Code abierto'), accionDes('VS Code', 'i-code', 'Listo: VS Code abierto'));
-    if (d.servidor) bot.append(accionDes('Servidor', 'i-server', 'Listo: ' + d.servidor));
-    b.addEventListener('click', () => { const abierto = bot.hidden; bot.hidden = !abierto; b.setAttribute('aria-expanded', String(abierto)); });
+    const bot = el('div', 'botones'); bot.hidden = !abierto;
+    const accionDes = (accion, ic) => {
+      const x = el('button', 'boton'); x.append(logoDe({ id: accion }, 'fila-logo') ?? icono(ic), el('span', null, NOMBRE_ACCION[accion]));
+      x.addEventListener('click', () => tocarDes(d, accion, x)); return x;
+    };
+    bot.append(accionDes('claude', 'i-claude'), accionDes('vscode', 'i-code'));
+    if (d.servidor) {   // AC-020: sin servidor registrado en la PC, no hay botón
+      const s = accionDes('servidor', 'i-server');
+      if (d.servidor.estado === 'listo') s.lastChild.textContent = 'Servidor · ver página';
+      else if (d.servidor.estado === 'arrancando') s.lastChild.textContent = 'Servidor · arrancando…';
+      bot.append(s);
+    }
+    b.addEventListener('click', () => {
+      const abrir = bot.hidden; bot.hidden = !abrir; b.setAttribute('aria-expanded', String(abrir));
+      if (abrir) abiertosDes.add(d.id); else abiertosDes.delete(d.id);
+    });
     li.append(b, bot); ul.append(li);
   });
 }
@@ -337,6 +409,7 @@ function mostrar(vista) {
   document.querySelectorAll('.vista').forEach((v) => { v.hidden = v.id !== 'vista-' + vista; });
   document.querySelectorAll('[role=tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.vista === vista)));
   if (vista !== 'sesion') ultimaPestana = vista;
+  if (vista === 'desarrollos') pedirDesarrollos();
 }
 document.querySelectorAll('[role=tab]').forEach((t) => t.addEventListener('click', () => mostrar(t.dataset.vista)));
 

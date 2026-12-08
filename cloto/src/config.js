@@ -8,6 +8,11 @@ export const RUTA_DISPOSITIVOS = join(DATOS, 'dispositivos.json');
 export const RUTA_REGISTRO = join(DATOS, 'registro.jsonl');
 export const RUTA_ACCIONES = join(DATOS, 'acciones.json');
 export const RUTA_PANEL = join(DATOS, 'panel.json');
+// Desarrollos en curso (FR-008, desarrollos-v1)
+export const RAIZ_DESARROLLOS = process.env.LASMOIRAS_DESARROLLOS || 'P:\\Desarrollos';
+export const RUTA_SERVIDORES = join(DATOS, 'servidores.json');
+export const RUTA_CONFIRMADOS = join(DATOS, 'servidores-confirmados.json');
+export const CARPETA_LOGS_SERVIDORES = join(DATOS, 'servidores');
 export const EXPLORER = join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe');
 
 /** adb: variable propia → ANDROID_HOME → SDK estándar de Windows → «adb» del PATH. */

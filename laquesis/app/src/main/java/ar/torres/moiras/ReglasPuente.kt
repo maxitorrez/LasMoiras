@@ -18,6 +18,8 @@ object ReglasPuente {
     private val ID_ACCION = Regex("""^[a-z0-9][a-z0-9.-]{0,39}$""")
     private const val PANEL = "/api/v1/panel"
     private const val LOGOS = "/api/v1/logos"
+    private const val DESARROLLOS = "/api/v1/desarrollos"
+    private val DES_ACCION = Regex("""^/api/v1/desarrollos/[A-Za-z0-9][A-Za-z0-9._-]{0,63}/(claude|vscode|servidor)$""")
 
     /** Solo GET/POST a rutas de la API v1 de Cloto, sin «..», consulta ni dominio. */
     fun permitida(metodo: String, ruta: String): Boolean {
@@ -30,6 +32,9 @@ object ReglasPuente {
         if (ruta.startsWith(PANEL)) return metodo == "POST" && ruta == PANEL
         // Logos (panel v1 §5): solo leer, por la ruta exacta
         if (ruta.startsWith(LOGOS)) return metodo == "GET" && ruta == LOGOS
+        // Desarrollos (desarrollos v1 §4): la lista y las tres acciones por id; nada más
+        if (ruta.startsWith(DESARROLLOS)) return (metodo == "GET" && ruta == DESARROLLOS) ||
+            (metodo == "POST" && DES_ACCION.matches(ruta) && !ruta.contains(".."))
         if (!RUTA.matches(ruta) || ruta.contains("..")) return false
         // Emparejamientos: solo crear y confirmar (protocolo v1 §4); ya no hay consulta por id.
         if (ruta.startsWith("/api/v1/emparejamientos/")) return metodo == "POST" && CONFIRMAR.matches(ruta)
@@ -60,6 +65,23 @@ object ReglasPuente {
         return c is String && TOKEN_CONFIRMACION.matches(c)
     }
 
+    private fun puertoServidorValido(p: Int) = p in 1024..65535 && p != 5330
+
+    /** Puertos de servidores «listo» de una respuesta verificada de /api/v1/desarrollos (desarrollos v1 §4). */
+    fun puertosListos(cuerpo: String): Set<Int> {
+        val lista = try { JSONObject(cuerpo).optJSONArray("desarrollos") } catch (e: Exception) { null } ?: return emptySet()
+        val r = mutableSetOf<Int>()
+        for (i in 0 until lista.length()) {
+            val s = lista.optJSONObject(i)?.optJSONObject("servidor") ?: continue
+            val p = s.opt("puerto")
+            if (s.optString("estado") == "listo" && p is Int && puertoServidorValido(p)) r.add(p)
+        }
+        return r
+    }
+
+    /** La página de un servidor se abre solo en un puerto que Cloto informó «listo» (nunca el 5330 de Cloto). */
+    fun puertoAbrible(puerto: Int, listos: Set<Int>): Boolean = puertoServidorValido(puerto) && puerto in listos
+
     /** Cuerpo del panel: exactamente {visibles: [ids de acción, sin otra cosa, ≤ 40]} (panel v1 §3). */
     fun cuerpoPanelValido(cuerpo: String): Boolean {
         val j = try { JSONObject(cuerpo) } catch (e: Exception) { return false }
@@ -79,6 +101,8 @@ object ReglasPuente {
         if (DECISION.matches(ruta)) return cuerpo != null && cuerpoDecisionValido(cuerpo)
         if (ACCION.matches(ruta)) return cuerpo != null && cuerpoAccionValido(cuerpo)
         if (ruta == PANEL) return cuerpo != null && cuerpoPanelValido(cuerpo)
+        // Acciones de un desarrollo: el cuerpo es exactamente {} (ningún dato viaja desde la interfaz)
+        if (DES_ACCION.matches(ruta)) return cuerpo != null && (try { JSONObject(cuerpo).length() == 0 } catch (e: Exception) { false })
         return true
     }
 

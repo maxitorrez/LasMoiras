@@ -40,8 +40,18 @@ class MainActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        puente = Puente(AlmacenCredencial(this), getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator, AvisoNativo(this))
+        puente = Puente(AlmacenCredencial(this), getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator, AvisoNativo(this)) { puerto -> abrirEnChrome(puerto) }
         crearWebView()
+    }
+
+    /** Página de un servidor de proyecto (desarrollos v1 §4): en Chrome, fuera de la app; el puerto ya fue validado. */
+    private fun abrirEnChrome(puerto: Int) {
+        val uri = android.net.Uri.parse("http://127.0.0.1:$puerto/")
+        val intento = android.content.Intent(android.content.Intent.ACTION_VIEW, uri).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { startActivity(android.content.Intent(intento).setPackage("com.android.chrome")) }
+        catch (e: android.content.ActivityNotFoundException) {
+            try { startActivity(intento) } catch (_: android.content.ActivityNotFoundException) { }
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

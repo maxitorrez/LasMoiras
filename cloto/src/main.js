@@ -6,10 +6,14 @@ import { crearAlmacen } from './almacen/dispositivos.js';
 import { crearEmparejador } from './emparejamiento/emparejamiento.js';
 import { abrirVentana, seriesAdb } from './emparejamiento/dialogo-pc.js';
 import { spawnSync } from 'node:child_process';
-import { PUERTO, RUTA_DISPOSITIVOS, RUTA_REGISTRO, RUTA_ACCIONES, RUTA_PANEL, EXPLORER, rutaAdb } from './config.js';
+import { PUERTO, RUTA_DISPOSITIVOS, RUTA_REGISTRO, RUTA_ACCIONES, RUTA_PANEL, EXPLORER, rutaAdb, RAIZ_DESARROLLOS, RUTA_SERVIDORES, RUTA_CONFIRMADOS, CARPETA_LOGS_SERVIDORES } from './config.js';
 import { crearPanel } from './acciones/panel.js';
 import { crearLogos } from './acciones/logos.js';
-import { crearCatalogo } from './acciones/catalogo.js';
+import { crearCatalogo, atajosPanel } from './acciones/catalogo.js';
+import { join } from 'node:path';
+import { crearDesarrollos } from './desarrollos/desarrollos.js';
+import { crearServidores, crearConfirmados } from './desarrollos/servidores.js';
+import { puertoAbierto, lanzarServidor, abrirVentanaServidor, crearTuneles } from './desarrollos/pc.js';
 import { crearAyudante, lanzarDesprendido } from './acciones/ayudante.js';
 import { crearAcciones } from './acciones/acciones.js';
 import { crearVigiaReverse, ejecutarAdb } from './adb/reverso.js';
@@ -53,6 +57,28 @@ const ayudante = process.env.LASMOIRAS_SIN_AYUDANTE === '1' ? { orden: async () 
 const acciones = crearAcciones({ catalogo: catalogo.lista, lanzar: lanzarDesprendido, ayudante, registro, explorer: EXPLORER });
 const panel = crearPanel({ ruta: RUTA_PANEL, catalogo: catalogo.lista, registro });   // FR-010
 const logos = crearLogos({ catalogo: catalogo.lista });   // panel-v1 §5
+// Desarrollos en curso (FR-008, desarrollos-v1): programas resueltos en la PC; servidores solo registrados y confirmados aquí
+const avisoDes = (m) => registro.anotar({ tipo: 'desarrollos', detalle: m, resultado: 'aviso' });
+const instalados = atajosPanel();
+const atajoClaude = instalados.find((a) => a.id === 'claude');
+const tuneles = crearTuneles({
+  crearVigia: (puerto) => crearVigiaReverse({
+    puerto, series: () => seriesAdb(rutaAdb()), ejecutar: ejecutarAdb(rutaAdb()),
+    quitar: (args) => spawnSync(rutaAdb(), args, { shell: false, stdio: 'ignore', timeout: 5000, windowsHide: true }).status,
+    avisar: (m) => registro.anotar({ tipo: 'adb', detalle: `${m} (servidor ${puerto})`, resultado: 'info' })
+  })
+});
+const desarrollos = crearDesarrollos({
+  raiz: RAIZ_DESARROLLOS,
+  servidores: crearServidores({ ruta: RUTA_SERVIDORES, puertoCloto: PUERTO, avisar: avisoDes }).lista,
+  confirmados: crearConfirmados({ ruta: RUTA_CONFIRMADOS }),
+  programas: { wt: atajoClaude?.programa ?? null, claude: atajoClaude?.argumentos.at(-1) ?? null, vscode: instalados.find((a) => a.id === 'vscode')?.programa ?? null },
+  lanzar: lanzarDesprendido,
+  lanzarServidor: (exe, args, { cwd, id }) => lanzarServidor(exe, args, { cwd, log: join(CARPETA_LOGS_SERVIDORES, id + '.log') }),
+  puertoAbierto, abrirVentana: abrirVentanaServidor,
+  tunel: process.env.LASMOIRAS_SIN_ADB === '1' ? { asegurar() {}, cerrar() {} } : tuneles,
+  registro
+});
 // Al cerrar se quita el túnel (adb reverse --remove) para no dejar el puerto del teléfono apuntando a la PC.
 let vigia = null;
 function cerrarTodo() {
@@ -60,13 +86,14 @@ function cerrarTodo() {
   muestreador.detener();
   ayudante.detener();
   vigia?.cerrar();
+  tuneles.cerrar();   // también los túneles de servidores (desarrollos-v1 §3)
   registro.vaciar();
 }
 process.on('SIGINT', () => { cerrarTodo(); process.exit(0); });
 process.on('SIGTERM', () => { cerrarTodo(); process.exit(0); });
 process.on('exit', cerrarTodo);
 
-const srv = crearServidor({ dispositivos: almacen.listar, tokenHooks, registro, estado, alHook, atropos, acciones, panel, logos, version: VERSION, emparejador });
+const srv = crearServidor({ dispositivos: almacen.listar, tokenHooks, registro, estado, alHook, atropos, acciones, panel, logos, desarrollos, version: VERSION, emparejador });
 srv.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `El puerto ${PUERTO} está ocupado.` : e.message); process.exit(1); });
 srv.listen(PUERTO, '127.0.0.1', () => {
   registro.anotar({ tipo: 'arranque', detalle: `v${VERSION} en 127.0.0.1:${PUERTO}`, resultado: 'ok' });

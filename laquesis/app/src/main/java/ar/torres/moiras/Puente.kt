@@ -15,9 +15,14 @@ import java.util.concurrent.Executors
  * Canal entre la interfaz web y Cloto. La interfaz pide; la parte nativa llama a 127.0.0.1:5330
  * con la credencial (que la interfaz nunca ve) y devuelve el resultado.
  */
-class Puente(private val almacen: AlmacenCredencial, private val vibrador: Vibrator?, private val avisos: AvisosPermiso) {
+class Puente(
+    private val almacen: AlmacenCredencial, private val vibrador: Vibrator?, private val avisos: AvisosPermiso,
+    private val abrirPagina: (Int) -> Unit = {}
+) {
     private val hilos = Executors.newFixedThreadPool(3)
     private val principal = Handler(Looper.getMainLooper())
+    // Puertos que Cloto informó «listo» en la última lista verificada (desarrollos v1 §4); solo esos se abren.
+    @Volatile private var puertosListos: Set<Int> = emptySet()
 
     fun recibir(mensaje: String, respuesta: JavaScriptReplyProxy) {
         val m = try { JSONObject(mensaje) } catch (e: Exception) { return }
@@ -41,6 +46,13 @@ class Puente(private val almacen: AlmacenCredencial, private val vibrador: Vibra
                     responder(respuesta, JSONObject().put("id", id).put("status", 0).put("cuerpo", "ruta-no-permitida")); return
                 }
                 hilos.execute { llamar(id, metodo, ruta, cuerpo, respuesta) }
+            }
+            // La página de un servidor va a Chrome, nunca a este WebView: no ve el puente ni la credencial (T-15, SEC-32).
+            "abrir-pagina" -> {
+                val p = m.optInt("puerto", -1)
+                val ok = ReglasPuente.puertoAbrible(p, puertosListos)
+                if (ok) principal.post { abrirPagina(p) }
+                responder(respuesta, JSONObject().put("id", id).put("ok", ok))
             }
             "confirmar" -> {
                 val idEmp = m.optString("emparejamiento"); val codigo = m.optString("codigo")
@@ -82,6 +94,7 @@ class Puente(private val almacen: AlmacenCredencial, private val vibrador: Vibra
         // status 0 = sin respuesta de red: no hay nada que verificar ni que borrar
         val e = ReglasPuente.evaluar(if (auth != null) credencial else null, nonce, r.status, r.texto, r.firma)
         if (e.borrarCredencial) almacen.olvidar()
+        if (metodo == "GET" && ruta == "/api/v1/desarrollos" && e.verificada && e.status == 200) puertosListos = ReglasPuente.puertosListos(e.cuerpo)
         responder(respuesta, JSONObject().put("id", id).put("status", e.status).put("cuerpo", e.cuerpo).put("verificada", e.verificada))
     }
 

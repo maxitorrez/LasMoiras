@@ -23,11 +23,11 @@ Origen: el Señor = confirmado por él; Propuesta = de Ares, a confirmar en la c
 - Origen: Propuesta de Ares, confirmada por el Señor (2026-12-07).
 
 ### BR-006 — Qué es un «desarrollo en curso»
-- Enunciado: carpeta de primer nivel de `P:\Desarrollos` con `resumen/RESUMEN.md` cuyo `Estado:` no contiene «en pausa» ni «archivado». Orden: fecha `Actualizado:` más reciente primero.
+- Enunciado: carpeta de primer nivel de `P:\Desarrollos` con `resumen/RESUMEN.md` cuyo `Estado:` no contiene «en pausa» ni «archivado» ni «finalizado» (agregado en el 8b porque ProyectoHades usa esa palabra; confirmado por el Señor el 2026-12-08). Orden: fecha `Actualizado:` más reciente primero.
 - Origen: Propuesta de Ares, confirmada por el Señor (2026-12-07) (se apoya en la convención `resumen-proyecto`).
 
 ### BR-007 — Abrir un desarrollo (opción «d» del Señor)
-- Enunciado: cada desarrollo ofrece hasta tres acciones, cada una con su botón: **Claude Code** (terminal en la carpeta, Claude retoma por el `RESUMEN.md`), **VS Code** (abre la carpeta), **Servidor** (levanta el servidor y abre su página). El botón «Servidor» aparece solo si el Señor registró en la PC (`%LOCALAPPDATA%\LasMoiras\acciones.json`) el comando y el puerto de ese proyecto, confirmados en una ventana de la PC la primera vez; nunca se lee de un archivo del repositorio ni se adivina (cambio aprobado en E4, T-07, 2026-12-07).
+- Enunciado: cada desarrollo ofrece hasta tres acciones, cada una con su botón: **Claude Code** (terminal en la carpeta, Claude retoma por el `RESUMEN.md`), **VS Code** (abre la carpeta), **Servidor** (levanta el servidor y abre su página). El botón «Servidor» aparece solo si el Señor registró en la PC (`%LOCALAPPDATA%\LasMoiras\servidores.json`; desarrollos-v1 §3) el comando y el puerto de ese proyecto, confirmados en una ventana de la PC la primera vez; nunca se lee de un archivo del repositorio ni se adivina (cambio aprobado en E4, T-07, 2026-12-07).
 - Origen: el Señor eligió «d» (2026-12-07); el reparto en tres botones y el archivo declarado son Propuesta.
 
 ### BR-008 — Un solo servidor por proyecto

@@ -12,7 +12,7 @@ const TOPE = 40;
 const ICONO = /^i-[a-z0-9-]{1,30}$/;
 // Controles (Cc), Unicode de formato (Cf: bidi, ancho cero) y separadores de línea y párrafo.
 // Por clases, no por escapes: un editor que convierte escapes a caracteres rompería la expresión.
-const TEXTO_PROHIBIDO = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+export const TEXTO_PROHIBIDO = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const URL_OK = /^https?:\/\/[^\s"'^<>`\\]+$/i;
 
 const COMUNES = ['id', 'etiqueta', 'icono', 'tipo', 'riesgo', 'grupo'];
@@ -44,7 +44,7 @@ function esAlias(p, env = process.env) {
   try { return lstatSync(p).isSymbolicLink(); } catch { return false; }
 }
 
-function programaValido(p) {
+export function programaValido(p) {
   if (typeof p !== 'string' || !isAbsolute(p) || p.startsWith('\\\\') || p.startsWith('//')) return false;
   if (p.split(/[\\/]/).includes('..')) return false;
   if (!/\.exe$/i.test(p) || TEXTO_PROHIBIDO.test(p)) return false;

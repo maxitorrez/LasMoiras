@@ -2,10 +2,12 @@
 // le pega por HTTP (con pedidos firmados del protocolo v1) y apaga SOLO ese hijo.
 // Uso: HUMO_PUERTO=<puerto libre> node scripts/humo.mjs   (por defecto 5330: no usarlo con el Cloto real en marcha)
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { huellaServidor } from '../src/desarrollos/servidores.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
+import { createServer } from 'node:net';
 import { cabeceraAutorizacion, nuevoNonce, firmaRespuesta } from '../src/auth/protocolo.js';
 
 const PUERTO = Number(process.env.HUMO_PUERTO || 5330);
@@ -35,9 +37,20 @@ async function firmado({ disp = 'humo-1', cred = CRED, metodo = 'GET', ruta = '/
   return { ...r, nonce };
 }
 
+// FR-008: una raíz de desarrollos propia con un proyecto y un servidor real de vida corta (node que escucha 20 s),
+// ya confirmado (huella escrita) para que no se abra la ventana VEN-002.
+const raizDes = join(datos, 'Desarrollos');
+// Puerto libre al azar: un servidor de humo de una corrida anterior (vive 8 s) no puede contaminar esta.
+const PUERTO_SRV = await new Promise((r) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+mkdirSync(join(raizDes, 'HumoProyecto', 'resumen'), { recursive: true });
+writeFileSync(join(raizDes, 'HumoProyecto', 'resumen', 'RESUMEN.md'), 'Actualizado: 2026-12-08 · Estado: humo\n');
+const srvHumo = { programa: process.execPath, argumentos: ['-e', `require('net').createServer().listen(${PUERTO_SRV}, '127.0.0.1'); setTimeout(() => process.exit(0), 8000)`], puerto: PUERTO_SRV };
+writeFileSync(join(datos, 'servidores.json'), JSON.stringify({ version: 1, servidores: { HumoProyecto: srvHumo } }));
+writeFileSync(join(datos, 'servidores-confirmados.json'), JSON.stringify({ version: 1, huellas: [huellaServidor('HumoProyecto', realpathSync(join(raizDes, 'HumoProyecto')), srvHumo)] }));
+
 const hijo = spawn(process.execPath, ['src/main.js'], {
   cwd: new URL('..', import.meta.url),
-  env: { ...process.env, LASMOIRAS_DATOS: datos, LASMOIRAS_HOOK_TOKEN: TOKEN, LASMOIRAS_PUERTO: String(PUERTO), LASMOIRAS_SIN_ADB: '1', LASMOIRAS_SIN_MUESTREO: '1' },
+  env: { ...process.env, LASMOIRAS_DATOS: datos, LASMOIRAS_HOOK_TOKEN: TOKEN, LASMOIRAS_PUERTO: String(PUERTO), LASMOIRAS_SIN_ADB: '1', LASMOIRAS_SIN_MUESTREO: '1', LASMOIRAS_DESARROLLOS: raizDes },
   stdio: ['ignore', 'pipe', 'pipe']
 });
 let salida = ''; hijo.stdout.on('data', (c) => { salida += c; }); hijo.stderr.on('data', (c) => { salida += c; });
@@ -142,6 +155,22 @@ try {
   anotar('acción con id inyectado → 404', (await accionFirmada('web%3Bcalc')).status, 404);
   anotar('acción con args en el cuerpo → 400', (await accionFirmada('web', '{"args":["file:///c:/"]}')).status, 400);
   anotar('acción con ts anterior al arranque (T-22) → 401', (await accionFirmada('no-existe', '{}', Date.now() - 20_000)).status, 401);
+  // FR-008 con el artefacto real: lista, servidor confirmado → arrancando → listo; id ajeno y T-22
+  const desFirmado = async (ruta, ts = Date.now()) => {
+    const nonce = nuevoNonce(), cuerpo = '{}';
+    return pedir({ metodo: 'POST', ruta, cuerpo, cabeceras: { 'content-type': 'application/json', authorization: cabeceraAutorizacion('humo-1', CRED, { metodo: 'POST', ruta, ts, nonce, cuerpo }) } });
+  };
+  const listaDes = async () => JSON.parse((await firmado({ ruta: '/api/v1/desarrollos' })).cuerpo).desarrollos;
+  const l1 = await listaDes();
+  anotar('desarrollos: lista el proyecto con servidor apagado', JSON.stringify(l1), JSON.stringify([{ id: 'HumoProyecto', estado: 'humo', actualizado: '2026-12-08', servidor: { estado: 'apagado', puerto: PUERTO_SRV } }]));
+  anotar('servidor confirmado → arrancando', JSON.parse((await desFirmado('/api/v1/desarrollos/HumoProyecto/servidor')).cuerpo).resultado, 'arrancando');
+  let estadoSrv = null;
+  for (let i = 0; i < 40 && estadoSrv !== 'listo'; i++) { await new Promise((r) => setTimeout(r, 250)); estadoSrv = (await listaDes())[0].servidor.estado; }
+  anotar('el servidor real pasa a listo', estadoSrv, 'listo');
+  anotar('segundo toque con el puerto vivo → listo sin relanzar (BR-008)', JSON.parse((await desFirmado('/api/v1/desarrollos/HumoProyecto/servidor')).cuerpo).resultado, 'listo');
+  anotar('registro del servidor escrito', existsSync(join(datos, 'servidores', 'HumoProyecto.log')), true);
+  anotar('desarrollo ajeno → 404', (await desFirmado('/api/v1/desarrollos/..%5CWindows/claude')).status, 404);
+  anotar('desarrollo con ts anterior al arranque (T-22) → 401', (await desFirmado('/api/v1/desarrollos/HumoProyecto/vscode', Date.now() - 20_000)).status, 401);
   console.log('salud:', s.cuerpo);
 } finally {
   hijo.kill();
@@ -153,6 +182,7 @@ console.log('registro:\n' + registro);
 anotar('registro sin el token', registro.includes(TOKEN), false);
 anotar('registro sin la credencial', registro.includes(CRED), false);
 anotar('puerto liberado', (await pedir({ ruta: '/api/v1/salud' })).status !== 200, true);
-rmSync(datos, { recursive: true, force: true });
+// El servidor de humo (desprendido, como en producción) sale solo a los 8 s; hasta entonces su carpeta está en uso.
+rmSync(datos, { recursive: true, force: true, maxRetries: 30, retryDelay: 500 });
 for (const r of resultados) console.log(`${r.ok ? 'OK ' : 'MAL'} ${r.nombre}: ${r.real} (esperado ${r.esperado})`);
 process.exitCode = resultados.every((r) => r.ok) ? 0 : 1;
