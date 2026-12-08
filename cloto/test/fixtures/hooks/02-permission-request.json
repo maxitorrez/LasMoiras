@@ -1,0 +1,21 @@
+{
+  "evento": "permission-request",
+  "auth": "Bearer <presente>",
+  "cuerpo": {
+    "session_id": "6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e",
+    "transcript_path": "C:\\Users\\maxit\\.claude\\projects\\P--Desarrollos-LasMoiras-pruebas-e6-hooks\\6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e.jsonl",
+    "cwd": "P:\\Desarrollos\\LasMoiras\\pruebas\\e6-hooks",
+    "prompt_id": "493a145d-ec95-4b26-a4f2-d9e675288ae0",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PermissionRequest",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "S=\"C:/Users/maxit/.claude/plugins/cache/one-skill-to-rule-them-all/task-observer/3.9.0\"; W=\"P:/Desarrollos\"\nls \"$W/skill-observations\" >/dev/null && echo PROBE_OK\nbash \"$S/scripts/skill-load.sh\" \"$W\" task-observer\nls \"$S\" \"$S/references\" \"$S/scripts\" | tr '\\n' ' '; echo\ngrep -m1 '^version:' \"$S/SKILL.md\"\necho \"review: $(cat \"$W/skill-observations/last-review-date.txt\")\"; cat \"$W/skill-observations/review-started.txt\" 2>/dev/null; echo\nbash \"$S/scripts/session-start-scan.sh\" \"$W\"",
+      "description": "Run task-observer session start protocol"
+    },
+    "permission_suggestions": []
+  }
+}

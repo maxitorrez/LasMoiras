@@ -1,0 +1,31 @@
+{
+  "evento": "post-tool-use",
+  "auth": "Bearer <presente>",
+  "cuerpo": {
+    "session_id": "6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e",
+    "transcript_path": "C:\\Users\\maxit\\.claude\\projects\\P--Desarrollos-LasMoiras-pruebas-e6-hooks\\6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e.jsonl",
+    "cwd": "P:\\Desarrollos\\LasMoiras\\pruebas\\e6-hooks",
+    "prompt_id": "493a145d-ec95-4b26-a4f2-d9e675288ae0",
+    "permission_mode": "default",
+    "agent_id": "ae69ca8e4636d51b5",
+    "agent_type": "Explore",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cd \"P:/Desarrollos/LasMoiras/pruebas/e6-hooks\" && head -40 captura.mjs; echo ---; cat .claude/settings.local.json; echo ---; git rev-parse --show-toplevel",
+      "description": "Preview both files and repo root"
+    },
+    "tool_response": {
+      "stdout": "// Servidor de captura de hooks (paso 5): guarda cada POST como fixture JSON y responde vacío\n// (sin decisión: en un permiso, Claude Code sigue su flujo normal). Uso: node captura.mjs <puerto> <carpeta>\nimport { createServer } from 'node:http';\nimport { writeFileSync, mkdirSync } from 'node:fs';\nimport { join } from 'node:path';\n\nconst [puerto, carpeta] = [Number(process.argv[2]), process.argv[3]];\nmkdirSync(carpeta, { recursive: true });\nlet n = 0;\ncreateServer((req, res) => {\n  let cuerpo = '';\n  req.on('data', (c) => { cuerpo += c; });\n  req.on('end', () => {\n    n++;\n    const evento = req.url.split('/').pop();\n    const auth = req.headers.authorization ? 'Bearer <presente>' : '<ausente>';\n    writeFileSync(join(carpeta, `${String(n).padStart(2, '0')}-${evento}.json`), JSON.stringify({ evento, auth, cuerpo: JSON.parse(cuerpo || '{}') }, null, 2));\n    console.log(n, evento);\n    res.end();\n  });\n}).listen(puerto, '127.0.0.1', () => console.log('captura en', puerto));\n---\n{\n  \"hooks\": {\n    \"SessionStart\": [{ \"hooks\": [{ \"type\": \"http\", \"url\": \"http://127.0.0.1:5346/hooks/v1/session-start\", \"timeout\": 5, \"headers\": { \"Authorization\": \"Bearer $MOIRAS_CAPTURA\" }, \"allowedEnvVars\": [\"MOIRAS_CAPTURA\"] }] }],\n    \"SessionEnd\": [{ \"hooks\": [{ \"type\": \"http\", \"url\": \"http://127.0.0.1:5346/hooks/v1/session-end\", \"timeout\": 5, \"headers\": { \"Authorization\": \"Bearer $MOIRAS_CAPTURA\" }, \"allowedEnvVars\": [\"MOIRAS_CAPTURA\"] }] }],\n    \"Notification\": [{ \"hooks\": [{ \"type\": \"http\", \"url\": \"http://127.0.0.1:5346/hooks/v1/notification\", \"timeout\": 5, \"headers\": { \"Authorization\": \"Bearer $MOIRAS_CAPTURA\" }, \"allowedEnvVars\": [\"MOIRAS_CAPTURA\"] }] }],\n    \"Stop\": [{ \"hooks\": [{ \"type\": \"http\", \"url\": \"http://127.0.0.1:5346/hooks/v1/stop\", \"timeout\": 5, \"headers\": { \"Authorization\": \"Bearer $MOIRAS_CAPTURA\" }, \"allowedEnvVars\": [\"MOIRAS_CAPTURA\"] }] }],\n    \"SubagentStart\": [{ \"hooks\": [{ \"type\": \"http\", \"url\": \"http://127.0.0.1:5346/hooks/v1/subagent-start\", \"timeout\": 5, \"headers\": { \"Authorization\": \"Bearer $MOIRAS_CAPTURA\" }, \"allowedEnvVars\": [\"MOIRAS_CAPTURA\"] }] }],\n    \"SubagentStop\": [{ \"hooks\": [{ \"type\": \"http\", \"url\": \"http://127.0.0.1:5346/hooks/v1/subagent-stop\", \"timeout\": 5, \"headers\": { \"Authorization\": \"Bearer $MOIRAS_CAPTURA\" }, \"allowedEnvVars\": [\"MOIRAS_CAPTURA\"] }] }],\n    \"PermissionRequest\": [{ \"hooks\": [{ \"type\": \"http\", \"url\": \"http://127.0.0.1:5346/hooks/v1/permission-request\", \"timeout\": 5, \"headers\": { \"Authorization\": \"Bearer $MOIRAS_CAPTURA\" }, \"allowedEnvVars\": [\"MOIRAS_CAPTURA\"] }] }],\n    \"PostToolUse\": [{ \"hooks\": [{ \"type\": \"http\", \"url\": \"http://127.0.0.1:5346/hooks/v1/post-tool-use\", \"timeout\": 5, \"headers\": { \"Authorization\": \"Bearer $MOIRAS_CAPTURA\" }, \"allowedEnvVars\": [\"MOIRAS_CAPTURA\"] }] }],\n    \"PostToolUseFailure\": [{ \"hooks\": [{ \"type\": \"http\", \"url\": \"http://127.0.0.1:5346/hooks/v1/post-tool-use-failure\", \"timeout\": 5, \"headers\": { \"Authorization\": \"Bearer $MOIRAS_CAPTURA\" }, \"allowedEnvVars\": [\"MOIRAS_CAPTURA\"] }] }]\n  }\n}\n---\nP:/Desarrollos/LasMoiras",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "tool_use_id": "toolu_01L1RmR1y4VnrFYEHjFyz57z",
+    "duration_ms": 210
+  }
+}

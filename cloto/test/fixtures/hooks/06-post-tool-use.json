@@ -1,0 +1,31 @@
+{
+  "evento": "post-tool-use",
+  "auth": "Bearer <presente>",
+  "cuerpo": {
+    "session_id": "6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e",
+    "transcript_path": "C:\\Users\\maxit\\.claude\\projects\\P--Desarrollos-LasMoiras-pruebas-e6-hooks\\6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e.jsonl",
+    "cwd": "P:\\Desarrollos\\LasMoiras\\pruebas\\e6-hooks",
+    "prompt_id": "493a145d-ec95-4b26-a4f2-d9e675288ae0",
+    "permission_mode": "default",
+    "agent_id": "ae69ca8e4636d51b5",
+    "agent_type": "Explore",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cd \"P:/Desarrollos/LasMoiras/pruebas/e6-hooks\" && find . -path ./.git -prune -o -type f -print | sort; echo ---; git status --short 2>&1 | head -20",
+      "description": "List all files excluding .git internals"
+    },
+    "tool_response": {
+      "stdout": "./.claude/settings.local.json\n./captura.mjs\n---\n M ../../docs/gates.md\n?? ./",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "tool_use_id": "toolu_01SGiZUVa8iccdmwSR3KSQd9",
+    "duration_ms": 134
+  }
+}

@@ -66,6 +66,8 @@ while ($true) {
             $vivo = @()
         }
         if ($vivo.Count -eq 0) {
+            # Token de los hooks desde la variable de usuario (el vigilante pudo arrancar antes de crearla)
+            $env:LASMOIRAS_HOOK_TOKEN = [Environment]::GetEnvironmentVariable('LASMOIRAS_HOOK_TOKEN', 'User')
             $p = Start-Process node -ArgumentList "`"$main`"" -WorkingDirectory $cloto -WindowStyle Hidden -PassThru `
                 -RedirectStandardOutput (Join-Path $datos 'cloto.log') -RedirectStandardError (Join-Path $datos 'cloto.err.log')
             Write-Registro "Cloto iniciado (pid $($p.Id))"

@@ -1,0 +1,22 @@
+{
+  "evento": "subagent-stop",
+  "auth": "Bearer <presente>",
+  "cuerpo": {
+    "session_id": "6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e",
+    "transcript_path": "C:\\Users\\maxit\\.claude\\projects\\P--Desarrollos-LasMoiras-pruebas-e6-hooks\\6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e.jsonl",
+    "cwd": "P:\\Desarrollos\\LasMoiras\\pruebas\\e6-hooks",
+    "prompt_id": "493a145d-ec95-4b26-a4f2-d9e675288ae0",
+    "permission_mode": "default",
+    "agent_id": "ae69ca8e4636d51b5",
+    "agent_type": "Explore",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "SubagentStop",
+    "stop_hook_active": false,
+    "agent_transcript_path": "C:\\Users\\maxit\\.claude\\projects\\P--Desarrollos-LasMoiras-pruebas-e6-hooks\\6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e\\subagents\\agent-ae69ca8e4636d51b5.jsonl",
+    "last_assistant_message": "The folder has 2 files, not counting `.git` internals.\n\n| Relative path | What it appears to be |\n|---|---|\n| `.claude/settings.local.json` | Local Claude Code settings. It points 9 hook events at a capture server on `http://127.0.0.1:5346/hooks/v1/<event>`: SessionStart, SessionEnd, Notification, Stop, SubagentStart, SubagentStop, PermissionRequest, PostToolUse and PostToolUseFailure. Each hook has a 5s timeout and sends `Authorization: Bearer $MOIRAS_CAPTURA`, and that variable is allowed via `allowedEnvVars`. |\n| `captura.mjs` | A small Node HTTP server (comments in Spanish, labelled \"paso 5\") run as `node captura.mjs <puerto> <carpeta>`. It saves each POST it receives as a numbered JSON file named `NN-<event>.json`. It records only whether an auth header was present, not its value, and sends back an empty response so permission requests carry on as normal. |\n\nAbsolute paths:\n- P:\\Desarrollos\\LasMoiras\\pruebas\\e6-hooks\\.claude\\settings.local.json\n- P:\\Desarrollos\\LasMoiras\\pruebas\\e6-hooks\\captura.mjs\n\nObservations for the controller (task-observer):\n- This folder is not its own repository. Git's top level is `P:/Desarrollos/LasMoiras`, and `git status` shows `pruebas/e6-hooks/` as untracked. So the \"is a git repository: true\" in the environment comes from the parent repo, and there is no `.git` here to exclude.\n- The parent repo also has a modified file, `docs/gates.md`. That is outside this folder.\n- No captured files exist yet, so the capture server has probably not been run, or it wrote its output somewhere else. The output folder is chosen by command-line argument.\n- The server needs the `MOIRAS_CAPTURA` environment variable to be set and port 5346 to be used to match these settings.\n- Nothing was modified.",
+    "background_tasks": [],
+    "session_crons": []
+  }
+}

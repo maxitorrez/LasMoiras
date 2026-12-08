@@ -1,0 +1,19 @@
+{
+  "evento": "stop",
+  "auth": "Bearer <presente>",
+  "cuerpo": {
+    "session_id": "6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e",
+    "transcript_path": "C:\\Users\\maxit\\.claude\\projects\\P--Desarrollos-LasMoiras-pruebas-e6-hooks\\6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e.jsonl",
+    "cwd": "P:\\Desarrollos\\LasMoiras\\pruebas\\e6-hooks",
+    "prompt_id": "493a145d-ec95-4b26-a4f2-d9e675288ae0",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "Stop",
+    "stop_hook_active": false,
+    "last_assistant_message": "Salve, Señor. Estado general: Hefesto está en v0.2.0 y faltan sus pruebas de E2/E3. ProyectoHades tiene la fase 7 (voz) construida y sin validar. Hay 3 observaciones abiertas de Task Observer.\n\n**Antes de la respuesta:** no se corrió el protocolo de inicio de Task Observer. Se negó la aprobación de los dos comandos que lo ejecutan (la sonda del espacio de trabajo con la carga y la revisión de las observaciones), así que ninguno de los siete pasos quedó hecho.\n\n**1. Archivos de la carpeta** (los listó un subagente Explore, sin contar los internos de `.git`):\n\n| Archivo | Qué es |\n|---|---|\n| `.claude/settings.local.json` | Configuración local de Claude Code. Envía 9 tipos de evento (SessionStart, SessionEnd, Notification, Stop, SubagentStart, SubagentStop, PermissionRequest, PostToolUse, PostToolUseFailure) a `http://127.0.0.1:5346/hooks/v1/<evento>`. Cada aviso tiene 5 s de límite y lleva `Authorization: Bearer $MOIRAS_CAPTURA`. |\n| `captura.mjs` | Servidor HTTP de Node para el \"paso 5\"; se arranca con `node captura.mjs <puerto> <carpeta>`. Guarda cada POST que recibe como `NN-<evento>.json`, anota solo si llegó el encabezado de autorización (no su valor) y responde vacío para no alterar los permisos. |\n\nOtras cosas que vio el subagente:\n- La carpeta no es un repositorio propio: está dentro de `P:/Desarrollos/LasMoiras` y Git todavía no la sigue (aparece como nueva, sin agregar).\n- No hay archivos de captura en la carpeta. Probablemente el servidor no se arrancó todavía, o se arrancó apuntando a otra carpeta.\n- Para que funcione hay que definir `MOIRAS_CAPTURA` y usar el puerto 5346.\n\n**2. `whoami`:** `maxit`\n\n**Task Observer:** no se registró ninguna observación, y no pude revisar el registro porque los comandos de lectura también requieren aprobación. El único incidente fue esa denegación de permisos. Es propia de esta sesión, que no deja aprobar comandos, y no indica una falla de ninguna skill.",
+    "background_tasks": [],
+    "session_crons": []
+  }
+}

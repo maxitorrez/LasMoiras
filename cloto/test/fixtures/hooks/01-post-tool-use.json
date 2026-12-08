@@ -1,0 +1,25 @@
+{
+  "evento": "post-tool-use",
+  "auth": "Bearer <presente>",
+  "cuerpo": {
+    "session_id": "6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e",
+    "transcript_path": "C:\\Users\\maxit\\.claude\\projects\\P--Desarrollos-LasMoiras-pruebas-e6-hooks\\6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e.jsonl",
+    "cwd": "P:\\Desarrollos\\LasMoiras\\pruebas\\e6-hooks",
+    "prompt_id": "493a145d-ec95-4b26-a4f2-d9e675288ae0",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Skill",
+    "tool_input": {
+      "skill": "task-observer:task-observer"
+    },
+    "tool_response": {
+      "success": true,
+      "commandName": "task-observer:task-observer"
+    },
+    "tool_use_id": "toolu_01Ce2coz8sma9Cz7swDLLxK8",
+    "duration_ms": 6
+  }
+}
