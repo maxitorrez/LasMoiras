@@ -15,6 +15,15 @@ class ReglasPanelTest {
         assertTrue(ReglasPuente.solicitudPermitida("POST", RUTA, """{"visibles":[$cuarenta]}"""))
     }
 
+    // Panel v1 §5: los logos solo se leen, por la ruta exacta; nunca con parámetros ni rutas de archivo.
+    @Test fun logosSoloLectura() {
+        assertTrue(ReglasPuente.solicitudPermitida("GET", "/api/v1/logos", null))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/logos", "{}"))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/logos/vscode", null))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/logos?ruta=C:/x.exe", null))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/logosx", null))
+    }
+
     @Test fun rutaRechazada() {
         assertFalse(ReglasPuente.solicitudPermitida("GET", RUTA, null))
         assertFalse(ReglasPuente.solicitudPermitida("POST", "$RUTA/x", """{"visibles":[]}"""))

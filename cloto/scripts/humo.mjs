@@ -132,6 +132,11 @@ try {
   anotar('guardar panel con una ruta → 400', (await panelFirmado(JSON.stringify({ visibles: ['C:\\x.exe'] }))).status, 400);
   anotar('guardar panel válido → 200', (await panelFirmado(JSON.stringify({ visibles: conPanel.panel.slice(0, 1) }))).status, 200);
   anotar('panel.json escrito', existsSync(join(datos, 'panel.json')), true);
+  // panel-v1 §5: logos a color de los programas reales de esta PC, solo PNG en data URI
+  const logos = JSON.parse((await firmado({ ruta: '/api/v1/logos' })).cuerpo).logos ?? {};
+  anotar('cada atajo del panel tiene logo', conPanel.panel.filter((id) => !logos[id]).join(','), '');
+  anotar('los logos son PNG en data URI', Object.values(logos).every((u) => /^data:image\/png;base64,iVBORw0KGgo/.test(u)), true);
+  anotar('Claude Code y PowerShell no comparten logo', !logos.claude || !logos.powershell || logos.claude !== logos.powershell, true);
   anotar('acciones.json creado en la carpeta de datos', existsSync(join(datos, 'acciones.json')), true);
   anotar('acción inexistente → 404', (await accionFirmada('no-existe')).status, 404);
   anotar('acción con id inyectado → 404', (await accionFirmada('web%3Bcalc')).status, 404);

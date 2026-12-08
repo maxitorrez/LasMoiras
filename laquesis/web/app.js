@@ -138,6 +138,27 @@ function ponerAcciones(lista, panel) {
   demo.atajos = limpias.filter((a) => a.grupo === 'panel');
   demo.panel = visibles ?? demo.atajos.map((a) => a.id);
   acciones(); pintarPanel();
+  pedirLogos();   // el catálogo cambió: los logos pueden ser otros
+}
+
+// Logos a color (panel-v1 §5): la PC los extrae de cada programa; solo PNG en data URI (nunca SVG ni URL).
+const LOGO_OK = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+let logos = {};
+function logoDe(a, cls) {
+  const uri = logos[a.id];
+  if (!uri) return null;
+  const img = el('img', cls); img.src = uri; img.alt = ''; img.draggable = false;
+  return img;
+}
+async function pedirLogos() {
+  if (!REAL) return;
+  const r = await Moiras.api('GET', '/api/v1/logos');
+  const l = r.status === 200 && r.verificada && r.datos ? r.datos.logos : null;
+  if (!l || typeof l !== 'object') return;   // sin logos: se sigue con icono + nombre
+  const nuevos = {};
+  for (const [id, uri] of Object.entries(l)) if (typeof uri === 'string' && uri.length <= 400000 && LOGO_OK.test(uri)) nuevos[id] = uri;
+  logos = nuevos;
+  pintarPanel(); if (editandoPanel) pintarEdicion();
 }
 
 // Panel (FR-010, panel-v1 §4): atajos elegidos y ordenados por el Señor; los programas se registran en la PC.
@@ -154,7 +175,11 @@ function pintarPanel() {
     return;
   }
   visibles.forEach((a) => {
-    const b = el('button', 'accion atajo'); b.append(icono(a.icono), el('span', null, a.etiqueta));
+    const logo = logoDe(a, 'atajo-logo');
+    const b = el('button', 'accion atajo' + (logo ? ' con-logo' : ''));
+    // Con logo, el nombre queda para lectores de pantalla y para «Tocá de nuevo» (finConfirmar usa lastChild).
+    if (logo) { b.setAttribute('aria-label', a.etiqueta); b.append(logo, el('span', 'atajo-nombre', a.etiqueta)); }
+    else b.append(icono(a.icono), el('span', null, a.etiqueta));
     b.addEventListener('click', () => (REAL ? tocarAccion(a, b) : avisar(a.etiqueta + ': hecho')));
     c.append(b);
   });
@@ -165,7 +190,7 @@ function pintarEdicion() {
   editandoPanel.forEach((x, i) => {
     const a = porId.get(x.id); if (!a) return;
     const li = el('li', 'panel-fila' + (x.ver ? '' : ' oculto'));
-    const nombre = el('span', 'panel-nombre'); nombre.append(icono(a.icono), el('span', null, a.etiqueta));
+    const nombre = el('span', 'panel-nombre'); nombre.append(logoDe(a, 'fila-logo') ?? icono(a.icono), el('span', null, a.etiqueta));
     const ver = el('button', 'boton', x.ver ? 'Ver' : 'Oculto');
     ver.setAttribute('aria-pressed', String(x.ver)); ver.setAttribute('aria-label', `${a.etiqueta}: ${x.ver ? 'se ve' : 'oculto'}`);
     ver.addEventListener('click', () => { x.ver = !x.ver; pintarEdicion(); });

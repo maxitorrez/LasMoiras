@@ -70,6 +70,11 @@
 - Al terminar el paso 8, revisión de seguridad independiente (agente security) de los pasos 7 y 8.
 - Construye Ares solo.
 
+## D-008 — Logos a color en el Panel (2026-12-08, pedido del Señor al aprobar 8a)
+- Cada atajo muestra el logo a color de su programa en lugar del nombre (panel-v1 §5, AC-027).
+- El icono se extrae en Cloto con Node, leyendo los recursos del `.exe` (o un `.ico`/`.png` del campo `logo`); no se ejecuta nada ni se usa PowerShell. Descartado: logos de marca empaquetados en el APK (no sirven para atajos que el Señor agregue) y la API de la shell de Windows vía `Add-Type` (compila C# en cada arranque, depende de PowerShell).
+- Para alias de WindowsApps (`wt.exe`) el logo es el del programa lanzado (último argumento `.exe`); Ollama usa `app.ico` porque su `.exe` no trae icono (migración `panel-2`, una sola vez).
+
 ## Supuestos (no críticos, a confirmar)
 - S-001: el panel corre en la PC Windows 11 del Señor, que está prendida mientras trabaja.
 - S-002: ~~el teléfono queda fijo y enchufado~~ → confirmado por el Señor (2026-12-07).

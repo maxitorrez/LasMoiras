@@ -15,7 +15,8 @@ rl.on('line', (l) => {
 const doble = (t, o = {}) => { const a = crearAyudante({ exe: process.execPath, args: ['-e', DOBLE], plazoMs: 300, sondeoMs: 0, ...o }); t.after(() => a.detener()); return a; };
 
 test('contesta en orden aunque las órdenes lleguen juntas', async (t) => {
-  const a = doble(t);
+  // Mide el orden, no el plazo: 300 ms incluye arrancar el node hijo y bajo la suite en paralelo a veces no alcanza (falla intermitente vista 2026-12-08).
+  const a = doble(t, { plazoMs: 4000 });
   const r = await Promise.all([a.orden('uno'), a.orden('dos'), a.orden('tres')]);
   assert.deepEqual(r.map((x) => x.eco), ['uno', 'dos', 'tres']);
 });

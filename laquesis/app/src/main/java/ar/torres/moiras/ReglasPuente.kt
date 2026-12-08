@@ -17,6 +17,7 @@ object ReglasPuente {
     private val ACCION = Regex("""^/api/v1/acciones/[a-z0-9][a-z0-9.-]{0,39}$""")
     private val ID_ACCION = Regex("""^[a-z0-9][a-z0-9.-]{0,39}$""")
     private const val PANEL = "/api/v1/panel"
+    private const val LOGOS = "/api/v1/logos"
 
     /** Solo GET/POST a rutas de la API v1 de Cloto, sin «..», consulta ni dominio. */
     fun permitida(metodo: String, ruta: String): Boolean {
@@ -27,6 +28,8 @@ object ReglasPuente {
         if (ruta.startsWith("/api/v1/acciones")) return metodo == "POST" && ACCION.matches(ruta) && !ruta.contains("..")
         // Panel (panel v1 §4): solo guardar el orden de atajos
         if (ruta.startsWith(PANEL)) return metodo == "POST" && ruta == PANEL
+        // Logos (panel v1 §5): solo leer, por la ruta exacta
+        if (ruta.startsWith(LOGOS)) return metodo == "GET" && ruta == LOGOS
         if (!RUTA.matches(ruta) || ruta.contains("..")) return false
         // Emparejamientos: solo crear y confirmar (protocolo v1 §4); ya no hay consulta por id.
         if (ruta.startsWith("/api/v1/emparejamientos/")) return metodo == "POST" && CONFIRMAR.matches(ruta)

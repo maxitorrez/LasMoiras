@@ -45,7 +45,7 @@ async function levantar(t, { arranque } = {}) {
   const srv = crearServidor({
     dispositivos: () => [{ id: 'd1', nombre: 'moto', credencial: K, revocado: false }],
     tokenHooks: 'k'.repeat(43), registro: { anotar: (x) => registro.push(x) }, estado: () => ({ pc: {}, sesiones: [] }),
-    acciones, panel, atropos, version: 't', ...(arranque !== undefined ? { arranque } : {})
+    acciones, panel, atropos, logos: { todos: () => ({ vscode: 'data:image/png;base64,AAAA' }) }, version: 't', ...(arranque !== undefined ? { arranque } : {})
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   t.after(() => new Promise((r) => { atropos.cerrarTodo(); srv.closeAllConnections(); srv.close(r); }));
@@ -141,6 +141,23 @@ test('AC-026 por la red: id no registrado, ruta o JSON roto → 400 y el panel n
   }
   assert.deepEqual((await firmado(puerto, { ruta: '/api/v1/estado' })).json.panel, ['vscode', 'claude', 'chrome']);
   assert.equal((await firmado(puerto, { metodo: 'GET', ruta: '/api/v1/panel' })).status, 404);
+});
+
+test('logos (panel-v1 §5): GET /api/v1/logos firmado devuelve los data URI; sin firma 401; POST 404', async (t) => {
+  const { puerto } = await levantar(t);
+  const r = await firmado(puerto, { ruta: '/api/v1/logos' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json, { logos: { vscode: 'data:image/png;base64,AAAA' } });
+  assert.equal(r.headers['x-moiras-firma'], firmaRespuesta(K, r.nonce, 200, r.cuerpo));
+  assert.equal((await pedir(puerto, { ruta: '/api/v1/logos' })).status, 401);
+  assert.equal((await firmado(puerto, { metodo: 'POST', ruta: '/api/v1/logos', cuerpo: '{}' })).status, 404);
+});
+
+test('/estado no expone rutas de programa ni de logo al teléfono', async (t) => {
+  const { puerto } = await levantar(t);
+  const e = await firmado(puerto, { ruta: '/api/v1/estado' });
+  assert.ok(!e.cuerpo.includes(process.execPath.replaceAll('\\', '\\\\')), 'ruta del programa en /estado');
+  assert.ok(e.json.acciones.every((a) => !('logo' in a) && !('programa' in a)));
 });
 
 test('T-22 en el panel: ts anterior al arranque → 401', async (t) => {

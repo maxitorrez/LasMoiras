@@ -82,6 +82,19 @@ test('programa: .exe absoluto existente; nada de .bat/.cmd/.ps1, UNC, .. ni argu
   assert.equal(p(EXE, 'texto'), 0);
 });
 
+test('logo (panel-v1 §5): ruta absoluta existente a .exe/.ico/.png en un programa; otra cosa invalida la acción', () => {
+  const con = (logo, tipo = 'programa') => validarCatalogo({ version: 1, acciones: [
+    tipo === 'programa' ? { id: 'p', etiqueta: 'P', icono: 'i-app', tipo, programa: EXE, argumentos: [], logo } : { ...base(), logo }
+  ] }).acciones;
+  const ok = con(EXE);
+  assert.equal(ok.length, 1); assert.equal(ok[0].logo, EXE);
+  assert.equal(validarCatalogo({ version: 1, acciones: [{ id: 'p', etiqueta: 'P', icono: 'i-app', tipo: 'programa', programa: EXE }] }).acciones[0].logo, undefined);
+  for (const malo of ['logo.png', 'C:\\no\\existe.ico', 'C:\\x\\a.svg', '\\\\srv\\share\\a.ico', 'C:\\Windows\\..\\a.exe', 5, '']) {
+    assert.equal(con(malo).length, 0, String(malo));
+  }
+  assert.equal(con(EXE, 'tecla').length, 0, 'logo solo en acciones programa');
+});
+
 test('forma general: versión, lista y tope de 40', () => {
   assert.equal(validarCatalogo(null).acciones, null);
   assert.equal(validarCatalogo({ version: 2, acciones: [] }).acciones, null);
@@ -102,7 +115,7 @@ test('carga: crea el archivo inicial protegido, relee al cambiar y conserva el �
   assert.deepEqual(cat.lista().map((a) => a.id), ['media.play', 'media.siguiente', 'vol.menos', 'vol.mas', 'mic', 'web']);
   assert.ok(existsSync(ruta));
   assert.deepEqual(protegidos, [ruta]);
-  assert.deepEqual(JSON.parse(readFileSync(ruta, 'utf8')), { ...CATALOGO_INICIAL, migraciones: ['panel-1'] });
+  assert.deepEqual(JSON.parse(readFileSync(ruta, 'utf8')), { ...CATALOGO_INICIAL, migraciones: ['panel-1', 'panel-2'] });
 
   writeFileSync(ruta, JSON.stringify({ version: 1, acciones: [base({ id: 'solo' })] }));
   utimesSync(ruta, new Date(), new Date(Date.now() + 5000));
@@ -156,9 +169,13 @@ test('atajosPanel: solo los programas instalados, con las rutas y argumentos de 
   assert.deepEqual(claude.argumentos, ['-d', 'P:\\Desarrollos', 'C:\\U\\.local\\bin\\claude.exe']);
   assert.deepEqual(todos.find((a) => a.id === 'powershell').argumentos, ['-d', 'P:\\Desarrollos', 'C:\\W\\System32\\WindowsPowerShell\\v1.0\\powershell.exe']);
   assert.equal(todos.find((a) => a.id === 'ollama').programa, 'C:\\L\\Programs\\Ollama\\ollama app.exe');
+  // panel-v1 §5: ollama app.exe no trae icono embebido; su logo es app.ico de la misma carpeta
+  assert.equal(todos.find((a) => a.id === 'ollama').logo, 'C:\\L\\Programs\\Ollama\\app.ico');
+  assert.ok(todos.filter((a) => a.id !== 'ollama').every((a) => !('logo' in a)));
   // sin Obsidian ni claude.exe instalados: esos no aparecen
-  const algunos = atajosPanel(env, (r) => !/Obsidian|claude\.exe/.test(r));
+  const algunos = atajosPanel(env, (r) => !/Obsidian|claude\.exe|app\.ico/.test(r));
   assert.deepEqual(algunos.map((a) => a.id), ['vscode', 'powershell', 'ollama', 'chrome']);
+  assert.ok(!('logo' in algunos.find((a) => a.id === 'ollama')), 'sin app.ico no hay logo explícito');
 });
 
 test('migración panel-1: un catálogo viejo recibe los atajos una sola vez; lo que el Señor borre no vuelve', (t) => {
@@ -169,7 +186,7 @@ test('migración panel-1: un catálogo viejo recibe los atajos una sola vez; lo 
   const cat = crearCatalogo({ ruta, atajos: [NODE_ATAJO], proteger: () => true, avisar: () => {} });
   assert.deepEqual(cat.lista().map((a) => a.id), ['media.play', 'media.siguiente', 'vol.menos', 'vol.mas', 'mic', 'web', 'nodo']);
   const guardado = JSON.parse(readFileSync(ruta, 'utf8'));
-  assert.deepEqual(guardado.migraciones, ['panel-1']);
+  assert.deepEqual(guardado.migraciones, ['panel-1', 'panel-2']);
   assert.equal(guardado.acciones.length, 7);
 
   // el Señor borra el atajo a mano: no se vuelve a agregar
@@ -178,6 +195,27 @@ test('migración panel-1: un catálogo viejo recibe los atajos una sola vez; lo 
   const cat2 = crearCatalogo({ ruta, atajos: [NODE_ATAJO], proteger: () => true, avisar: () => {} });
   assert.equal(cat2.lista().length, 6);
   assert.equal(JSON.parse(readFileSync(ruta, 'utf8')).acciones.length, 6);
+});
+
+test('migración panel-2: el atajo inicial sin logo recibe el suyo una vez, solo si el programa sigue siendo el mismo', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'moiras-cat-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const ruta = join(dir, 'acciones.json');
+  const otro = { ...NODE_ATAJO, id: 'otro', programa: EXE };
+  const atajos = [{ ...NODE_ATAJO, logo: EXE }, { ...otro, programa: 'C:\\otra\\cosa.exe', logo: EXE }];
+  writeFileSync(ruta, JSON.stringify({ ...CATALOGO_INICIAL, acciones: [...CATALOGO_INICIAL.acciones, NODE_ATAJO, otro], migraciones: ['panel-1'] }));
+  const cat = crearCatalogo({ ruta, atajos, proteger: () => true, avisar: () => {} });
+  const l = cat.lista();
+  assert.equal(l.find((a) => a.id === 'nodo').logo, EXE);
+  assert.equal(l.find((a) => a.id === 'otro').logo, undefined, 'el Señor cambió el programa: no se toca');
+  const guardado = JSON.parse(readFileSync(ruta, 'utf8'));
+  assert.deepEqual(guardado.migraciones, ['panel-1', 'panel-2']);
+
+  // el Señor quita el logo a mano: no vuelve
+  writeFileSync(ruta, JSON.stringify({ ...guardado, acciones: guardado.acciones.map(({ logo, ...a }) => a) }));
+  utimesSync(ruta, new Date(), new Date(Date.now() + 5000));
+  const cat2 = crearCatalogo({ ruta, atajos, proteger: () => true, avisar: () => {} });
+  assert.equal(cat2.lista().find((a) => a.id === 'nodo').logo, undefined);
 });
 
 test('migración: un catálogo inválido no se toca', (t) => {

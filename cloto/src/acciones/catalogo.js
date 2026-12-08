@@ -18,7 +18,9 @@ const URL_OK = /^https?:\/\/[^\s"'^<>`\\]+$/i;
 const COMUNES = ['id', 'etiqueta', 'icono', 'tipo', 'riesgo', 'grupo'];
 const GRUPOS = ['botonera', 'panel'];
 export const MIGRACION_PANEL = 'panel-1';
-const PROPIOS = { tecla: ['tecla'], audio: ['audio'], url: ['url'], programa: ['programa', 'argumentos'] };
+export const MIGRACION_LOGOS = 'panel-2';
+const MIGRACIONES = Object.freeze([MIGRACION_PANEL, MIGRACION_LOGOS]);
+const PROPIOS = { tecla: ['tecla'], audio: ['audio'], url: ['url'], programa: ['programa', 'argumentos', 'logo'] };
 
 export const CATALOGO_INICIAL = Object.freeze({
   version: 1,
@@ -50,6 +52,13 @@ function programaValido(p) {
   return esAlias(p);
 }
 
+/** Logo de un atajo (panel-v1 §5): .exe/.ico/.png absoluto que existe; sin UNC ni «..». */
+function logoValido(p) {
+  if (typeof p !== 'string' || !isAbsolute(p) || p.startsWith('\\\\') || p.startsWith('//')) return false;
+  if (p.split(/[\\/]/).includes('..') || !/\.(exe|ico|png)$/i.test(p) || TEXTO_PROHIBIDO.test(p)) return false;
+  try { return statSync(p).isFile(); } catch { return false; }
+}
+
 /** Atajos iniciales del Panel (D-007; panel-v1 §1): solo los que existen en esta PC. */
 export function atajosPanel(env = process.env, existe = (r) => existsSync(r) || esAlias(r, env)) {
   const wt = join(env.LOCALAPPDATA ?? '', 'Microsoft', 'WindowsApps', 'wt.exe');
@@ -60,12 +69,13 @@ export function atajosPanel(env = process.env, existe = (r) => existsSync(r) || 
     { id: 'claude', etiqueta: 'Claude Code', icono: 'i-claude', programa: wt, argumentos: ['-d', 'P:\\Desarrollos', claude], requiere: claude },
     { id: 'powershell', etiqueta: 'PowerShell', icono: 'i-terminal', programa: wt, argumentos: ['-d', 'P:\\Desarrollos', ps], requiere: ps },
     { id: 'obsidian', etiqueta: 'Obsidian', icono: 'i-nota', programa: join(env.LOCALAPPDATA ?? '', 'Programs', 'Obsidian', 'Obsidian.exe'), argumentos: [] },
-    { id: 'ollama', etiqueta: 'Ollama', icono: 'i-modelo', programa: join(env.LOCALAPPDATA ?? '', 'Programs', 'Ollama', 'ollama app.exe'), argumentos: [] },
+    // ollama app.exe no trae iconos embebidos: su logo es app.ico de la misma carpeta (panel-v1 §5)
+    { id: 'ollama', etiqueta: 'Ollama', icono: 'i-modelo', programa: join(env.LOCALAPPDATA ?? '', 'Programs', 'Ollama', 'ollama app.exe'), argumentos: [], logoSi: join(env.LOCALAPPDATA ?? '', 'Programs', 'Ollama', 'app.ico') },
     { id: 'chrome', etiqueta: 'Chrome', icono: 'i-web', programa: join(env.ProgramFiles ?? 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'), argumentos: [] }
   ];
   return lista
     .filter((a) => existe(a.programa) && (!a.requiere || existe(a.requiere)))
-    .map(({ requiere, ...a }) => ({ ...a, tipo: 'programa', grupo: 'panel' }));
+    .map(({ requiere, logoSi, ...a }) => ({ ...a, ...(logoSi && existe(logoSi) ? { logo: logoSi } : {}), tipo: 'programa', grupo: 'panel' }));
 }
 
 /** Devuelve el motivo por el que la acción es inválida, o null si sirve. */
@@ -87,6 +97,7 @@ function motivo(a) {
     if (!programaValido(a.programa)) return 'programa inválido';
     const args = a.argumentos ?? [];
     if (!Array.isArray(args) || args.length > 10 || !args.every((x) => typeof x === 'string' && x.length <= 200 && !x.includes('"') && !TEXTO_PROHIBIDO.test(x))) return 'argumentos inválidos';
+    if (a.logo !== undefined && !logoValido(a.logo)) return 'logo inválido';
   }
   return null;
 }
@@ -109,7 +120,7 @@ export function validarCatalogo(datos) {
     if (a.tipo === 'tecla') n.tecla = a.tecla;
     if (a.tipo === 'audio') n.audio = a.audio;
     if (a.tipo === 'url') n.url = a.url;
-    if (a.tipo === 'programa') { n.programa = a.programa; n.argumentos = Object.freeze([...(a.argumentos ?? [])]); }
+    if (a.tipo === 'programa') { n.programa = a.programa; n.argumentos = Object.freeze([...(a.argumentos ?? [])]); if (a.logo !== undefined) n.logo = a.logo; }
     acciones.push(Object.freeze(n));
   }
   return { acciones, avisos };
@@ -126,15 +137,30 @@ export function crearCatalogo({ ruta, atajos = atajosPanel(), proteger = protege
     renameSync(tmp, ruta);
     if (proteger(ruta) === false) avisar('no se pudo restringir el acceso a ' + basename(ruta));
   }
-  const crearInicial = () => escribir({ ...CATALOGO_INICIAL, acciones: [...CATALOGO_INICIAL.acciones, ...atajos], migraciones: [MIGRACION_PANEL] });
+  const crearInicial = () => escribir({ ...CATALOGO_INICIAL, acciones: [...CATALOGO_INICIAL.acciones, ...atajos], migraciones: [...MIGRACIONES] });
 
-  /** panel-1: un catálogo válido anterior al Panel recibe los atajos una sola vez (panel-v1 §1). */
+  const PASOS = {
+    /** panel-1: un catálogo válido anterior al Panel recibe los atajos una sola vez (panel-v1 §1). */
+    [MIGRACION_PANEL]: (acciones) => {
+      const ids = new Set(acciones.map((a) => a?.id));
+      return [...acciones, ...atajos.filter((a) => !ids.has(a.id))];
+    },
+    /** panel-2: el atajo inicial sin logo recibe el suyo, solo si su programa sigue siendo el inicial (panel-v1 §5). */
+    [MIGRACION_LOGOS]: (acciones) => acciones.map((a) => {
+      const inicial = atajos.find((x) => x.id === a?.id);
+      return inicial?.logo && a.logo === undefined && a.tipo === 'programa' && a.programa === inicial.programa ? { ...a, logo: inicial.logo } : a;
+    })
+  };
+  const pendientes = (datos) => MIGRACIONES.filter((m) => !(datos.migraciones ?? []).includes(m));
+
+  /** Aplica una sola vez, en orden, las migraciones que falten; lo que el Señor cambie después manda. */
   function migrar(datos) {
-    if ((datos.migraciones ?? []).includes(MIGRACION_PANEL)) return datos;
-    const ids = new Set(datos.acciones.map((a) => a?.id));
-    const nuevo = { ...datos, acciones: [...datos.acciones, ...atajos.filter((a) => !ids.has(a.id))], migraciones: [...(datos.migraciones ?? []), MIGRACION_PANEL] };
+    const faltan = pendientes(datos);
+    let acciones = datos.acciones;
+    for (const m of faltan) acciones = PASOS[m](acciones);
+    const nuevo = { ...datos, acciones, migraciones: [...(datos.migraciones ?? []), ...faltan] };
     escribir(nuevo);
-    avisar('acciones.json: se agregaron los atajos del Panel (migración panel-1)');
+    avisar('acciones.json: migraciones aplicadas: ' + faltan.join(', '));
     return nuevo;
   }
 
@@ -148,7 +174,7 @@ export function crearCatalogo({ ruta, atajos = atajosPanel(), proteger = protege
         let datos;
         try { datos = JSON.parse(readFileSync(ruta, 'utf8')); } catch { datos = null; }
         let r = validarCatalogo(datos);
-        if (r.acciones !== null && !(datos.migraciones ?? []).includes(MIGRACION_PANEL)) {
+        if (r.acciones !== null && pendientes(datos).length) {
           r = validarCatalogo(migrar(datos));
           const st2 = statSync(ruta); marca = `${st2.mtimeMs}:${st2.size}`;
         }

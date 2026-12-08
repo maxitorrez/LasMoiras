@@ -26,3 +26,5 @@
 **AC-024 (US-010)** Given el Panel con los 6 atajos, When el Señor toca «Obsidian», Then Obsidian se abre en la PC.
 **AC-025 (US-010)** Given el Panel en modo edición, When el Señor quita «Ollama» y pone «Chrome» primero, Then tras reiniciar Cloto y la app el Panel sigue igual.
 **AC-026 (US-010)** Given un pedido de guardar el panel con un id no registrado o con una ruta, When llega a Cloto, Then se rechaza entero y el panel no cambia.
+
+**AC-027 (US-010)** Given un atajo cuyo programa (o su `logo`) trae icono, When se abre la pestaña Panel, Then el atajo muestra el logo a color del programa en lugar del nombre (el nombre queda como `aria-label`); sin icono, se ve icono + nombre. El teléfono nunca manda una ruta para pedir logos (panel-v1 §5).

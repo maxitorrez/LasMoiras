@@ -59,11 +59,12 @@ async function leerJson(req, res, tope) {
  * @param {(evento: string, cuerpo: object) => object|null|Promise<object|null>} [o.alHook]
  * @param {{alHook: Function, pendientes: Function, decidir: Function}} [o.atropos]  permisos (FR-005): decide los PermissionRequest y expone la decisión del teléfono
  * @param {{lista: Function, ejecutar: Function}} [o.acciones]  botonera (FR-007): solo ids del catálogo
+ * @param {{todos: () => Record<string, string>}} [o.logos]  logos a color de los atajos (panel-v1 §5)
  * @param {string} o.version
  * @param {() => number} [o.ahora]
  * @param {number} [o.arranque]  T-22: en rutas con efecto se rechazan pedidos firmados antes de este instante
  */
-export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null, atropos = null, acciones = null, panel = null, ahora = Date.now, arranque = ahora() }) {
+export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null, atropos = null, acciones = null, panel = null, logos = null, ahora = Date.now, arranque = ahora() }) {
   const verificador = crearVerificador({ ahora });
   const srv = createServer(async (req, res) => {
     try {
@@ -156,6 +157,10 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
           const e = atropos ? { ...estado(), permisos: atropos.pendientes(), ahora: ahora() } : estado();
           const conAcciones = acciones ? { ...e, acciones: acciones.lista() } : e;
           return responder(200, panel ? { ...conAcciones, panel: panel.visibles() } : conAcciones);
+        }
+        if (logos && ruta === '/api/v1/logos' && req.method === 'GET') {
+          // panel-v1 §5: solo PNG del catálogo por id; el teléfono nunca manda una ruta
+          return responder(200, { logos: logos.todos() });
         }
         if (panel && ruta === '/api/v1/panel' && req.method === 'POST') {
           // FR-010: solo ids de atajos registrados en la PC (panel-v1 §3); un cuerpo ilegible es un panel inválido
