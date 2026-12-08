@@ -6,7 +6,10 @@ import { crearAlmacen } from './almacen/dispositivos.js';
 import { crearEmparejador } from './emparejamiento/emparejamiento.js';
 import { abrirVentana, seriesAdb } from './emparejamiento/dialogo-pc.js';
 import { spawnSync } from 'node:child_process';
-import { PUERTO, RUTA_DISPOSITIVOS, RUTA_REGISTRO, rutaAdb } from './config.js';
+import { PUERTO, RUTA_DISPOSITIVOS, RUTA_REGISTRO, RUTA_ACCIONES, EXPLORER, rutaAdb } from './config.js';
+import { crearCatalogo } from './acciones/catalogo.js';
+import { crearAyudante, lanzarDesprendido } from './acciones/ayudante.js';
+import { crearAcciones } from './acciones/acciones.js';
 import { crearVigiaReverse, ejecutarAdb } from './adb/reverso.js';
 import { crearEstadoPC } from './metricas/estado-pc.js';
 import { crearMuestreador } from './metricas/muestreador.js';
@@ -40,11 +43,18 @@ const sesiones = crearSesiones();
 const estado = () => ({ pc: estadoPC.pc(), sesiones: sesiones.lista() });
 const atropos = crearAtropos({ registro });   // permisos: el servidor le pasa los hooks y la decisión del teléfono
 const alHook = (evento, cuerpo) => { sesiones.alHook(evento, cuerpo); return null; };
+// Botonera (FR-007): catálogo de %LOCALAPPDATA%, ayudante de teclas/micrófono permanente, programas sin shell
+const avisoAcciones = (m) => registro.anotar({ tipo: 'acciones', detalle: m, resultado: 'aviso' });
+const catalogo = crearCatalogo({ ruta: RUTA_ACCIONES, avisar: avisoAcciones });
+const ayudante = process.env.LASMOIRAS_SIN_AYUDANTE === '1' ? { orden: async () => null, micSilenciado: () => null, detener() {} }
+  : crearAyudante({ avisar: avisoAcciones });
+const acciones = crearAcciones({ catalogo: catalogo.lista, lanzar: lanzarDesprendido, ayudante, registro, explorer: EXPLORER });
 // Al cerrar se quita el túnel (adb reverse --remove) para no dejar el puerto del teléfono apuntando a la PC.
 let vigia = null;
 function cerrarTodo() {
   atropos.cerrarTodo();   // los hooks abiertos reciben respuesta vacía: la terminal decide (BR-004)
   muestreador.detener();
+  ayudante.detener();
   vigia?.cerrar();
   registro.vaciar();
 }
@@ -52,7 +62,7 @@ process.on('SIGINT', () => { cerrarTodo(); process.exit(0); });
 process.on('SIGTERM', () => { cerrarTodo(); process.exit(0); });
 process.on('exit', cerrarTodo);
 
-const srv = crearServidor({ dispositivos: almacen.listar, tokenHooks, registro, estado, alHook, atropos, version: VERSION, emparejador });
+const srv = crearServidor({ dispositivos: almacen.listar, tokenHooks, registro, estado, alHook, atropos, acciones, version: VERSION, emparejador });
 srv.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `El puerto ${PUERTO} está ocupado.` : e.message); process.exit(1); });
 srv.listen(PUERTO, '127.0.0.1', () => {
   registro.anotar({ tipo: 'arranque', detalle: `v${VERSION} en 127.0.0.1:${PUERTO}`, resultado: 'ok' });

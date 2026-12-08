@@ -7,6 +7,8 @@ import { firmaRespuesta } from '../auth/protocolo.js';
 const TOPE_CUERPO = 64 * 1024;           // API del teléfono
 const TOPE_CUERPO_HOOKS = 1024 * 1024;   // hooks: un Write grande no debe dar 413 (eso le quita el aviso al Señor)
 const ID_PERMISO = /^\/api\/v1\/permisos\/([A-Za-z0-9_-]{1,64})\/decision$/;
+const RUTA_ACCION = /^\/api\/v1\/acciones\/([^/]{0,200})$/;   // el id lo valida el ejecutor contra el catálogo (404 si no es)
+const CON_EFECTO = (ruta, metodo) => metodo === 'POST' && (RUTA_ACCION.test(ruta) || ID_PERMISO.test(ruta));
 export const EVENTOS_HOOK = new Set([
   'session-start', 'session-end', 'notification', 'stop', 'subagent-start', 'subagent-stop',
   'permission-request', 'pre-tool-use', 'post-tool-use', 'post-tool-use-failure'
@@ -56,10 +58,12 @@ async function leerJson(req, res, tope) {
  * @param {() => object} o.estado
  * @param {(evento: string, cuerpo: object) => object|null|Promise<object|null>} [o.alHook]
  * @param {{alHook: Function, pendientes: Function, decidir: Function}} [o.atropos]  permisos (FR-005): decide los PermissionRequest y expone la decisión del teléfono
+ * @param {{lista: Function, ejecutar: Function}} [o.acciones]  botonera (FR-007): solo ids del catálogo
  * @param {string} o.version
  * @param {() => number} [o.ahora]
+ * @param {number} [o.arranque]  T-22: en rutas con efecto se rechazan pedidos firmados antes de este instante
  */
-export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null, atropos = null, ahora = Date.now }) {
+export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null, atropos = null, acciones = null, ahora = Date.now, arranque = ahora() }) {
   const verificador = crearVerificador({ ahora });
   const srv = createServer(async (req, res) => {
     try {
@@ -142,9 +146,25 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
           const t = JSON.stringify({ error: NO_AUTORIZADO[0], mensaje: NO_AUTORIZADO[1] });
           return enviar(res, 401, t, firmar(401, t));
         }
+        if (CON_EFECTO(ruta, req.method) && !(ver.ts >= arranque)) {
+          // T-22: un pedido capturado antes de reiniciar Cloto no se puede repetir después (la caché de nonces se perdió)
+          registro.anotar({ tipo: 'auth', detalle: req.method + ' ' + ruta + ' anterior al arranque', resultado: 'rechazado' });
+          return error(res, 401, ...NO_AUTORIZADO);
+        }
         if (ruta === '/api/v1/estado' && req.method === 'GET') {
           // `ahora`: el teléfono corrige su desfase de reloj para la cuenta regresiva de los permisos.
-          return responder(200, atropos ? { ...estado(), permisos: atropos.pendientes(), ahora: ahora() } : estado());
+          const e = atropos ? { ...estado(), permisos: atropos.pendientes(), ahora: ahora() } : estado();
+          return responder(200, acciones ? { ...e, acciones: acciones.lista() } : e);
+        }
+        const mAccion = RUTA_ACCION.exec(ruta);
+        if (acciones && mAccion && req.method === 'POST') {
+          let cuerpo = {};
+          if (cuerpoCrudo.length > 0) {
+            try { cuerpo = JSON.parse(cuerpoCrudo.toString('utf8')); }
+            catch { return responder(400, { error: 'json-invalido', mensaje: 'JSON inválido.' }); }
+          }
+          const r = await acciones.ejecutar(mAccion[1], cuerpo, ver.dispositivo.id);
+          return responder(r.status, r.cuerpo);
         }
         const mPermiso = ID_PERMISO.exec(ruta);
         if (atropos && mPermiso && req.method === 'POST') {

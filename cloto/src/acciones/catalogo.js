@@ -1,0 +1,114 @@
+// Catálogo de acciones (BR-001, T-06; acciones-v1 §1). Única fuente: %LOCALAPPDATA%\LasMoiras\acciones.json.
+import { readFileSync, writeFileSync, statSync, existsSync, mkdirSync, renameSync } from 'node:fs';
+import { dirname, isAbsolute } from 'node:path';
+import { protegerArchivoWindows } from '../almacen/dispositivos.js';
+
+export const ID_ACCION = /^[a-z0-9][a-z0-9.-]{0,39}$/;
+export const TECLAS = Object.freeze({
+  'media.play': 179, 'media.siguiente': 176, 'media.anterior': 177, 'vol.mas': 175, 'vol.menos': 174, 'vol.silencio': 173
+});
+export const AUDIO = Object.freeze(['mic.alternar']);
+const TOPE = 40;
+const ICONO = /^i-[a-z0-9-]{1,30}$/;
+// Controles (Cc), Unicode de formato (Cf: bidi, ancho cero) y separadores de línea y párrafo.
+// Por clases, no por escapes: un editor que convierte escapes a caracteres rompería la expresión.
+const TEXTO_PROHIBIDO = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const URL_OK = /^https?:\/\/[^\s"'^<>`\\]+$/i;
+
+const COMUNES = ['id', 'etiqueta', 'icono', 'tipo', 'riesgo'];
+const PROPIOS = { tecla: ['tecla'], audio: ['audio'], url: ['url'], programa: ['programa', 'argumentos'] };
+
+export const CATALOGO_INICIAL = Object.freeze({
+  version: 1,
+  acciones: [
+    { id: 'media.play', etiqueta: 'Play/pausa', icono: 'i-play', tipo: 'tecla', tecla: 'media.play' },
+    { id: 'media.siguiente', etiqueta: 'Siguiente', icono: 'i-sig', tipo: 'tecla', tecla: 'media.siguiente' },
+    { id: 'vol.menos', etiqueta: 'Volumen −', icono: 'i-vol-menos', tipo: 'tecla', tecla: 'vol.menos' },
+    { id: 'vol.mas', etiqueta: 'Volumen +', icono: 'i-vol-mas', tipo: 'tecla', tecla: 'vol.mas' },
+    { id: 'mic', etiqueta: 'Silenciar mic', icono: 'i-mic', tipo: 'audio', audio: 'mic.alternar' },
+    { id: 'web', etiqueta: 'Navegador', icono: 'i-web', tipo: 'url', url: 'https://www.google.com' }
+  ]
+});
+
+const texto = (x, max) => typeof x === 'string' && x.length >= 1 && x.length <= max && !TEXTO_PROHIBIDO.test(x);
+
+function programaValido(p) {
+  if (typeof p !== 'string' || !isAbsolute(p) || p.startsWith('\\\\') || p.startsWith('//')) return false;
+  if (p.split(/[\\/]/).includes('..')) return false;
+  if (!/\.exe$/i.test(p) || TEXTO_PROHIBIDO.test(p)) return false;
+  try { return statSync(p).isFile(); } catch { return false; }
+}
+
+/** Devuelve el motivo por el que la acción es inválida, o null si sirve. */
+function motivo(a) {
+  if (a === null || typeof a !== 'object' || Array.isArray(a)) return 'no es un objeto';
+  if (typeof a.id !== 'string' || !ID_ACCION.test(a.id)) return 'id inválido';
+  if (!Object.hasOwn(PROPIOS, a.tipo)) return 'tipo desconocido';
+  const permitidos = new Set([...COMUNES, ...PROPIOS[a.tipo]]);
+  const extra = Object.keys(a).find((k) => !permitidos.has(k));
+  if (extra) return `campo no permitido «${extra.slice(0, 20)}»`;
+  if (!texto(a.etiqueta, 24)) return 'etiqueta inválida';
+  if (typeof a.icono !== 'string' || !ICONO.test(a.icono)) return 'icono inválido';
+  if (a.riesgo !== undefined && a.riesgo !== 'normal' && a.riesgo !== 'alto') return 'riesgo inválido';
+  if (a.tipo === 'tecla' && !Object.hasOwn(TECLAS, a.tecla)) return 'tecla desconocida';
+  if (a.tipo === 'audio' && !AUDIO.includes(a.audio)) return 'audio desconocido';
+  if (a.tipo === 'url' && !(typeof a.url === 'string' && a.url.length <= 300 && URL_OK.test(a.url) && !/%00/.test(a.url) && !TEXTO_PROHIBIDO.test(a.url))) return 'url inválida';
+  if (a.tipo === 'programa') {
+    if (!programaValido(a.programa)) return 'programa inválido';
+    const args = a.argumentos ?? [];
+    if (!Array.isArray(args) || args.length > 10 || !args.every((x) => typeof x === 'string' && x.length <= 200 && !x.includes('"') && !TEXTO_PROHIBIDO.test(x))) return 'argumentos inválidos';
+  }
+  return null;
+}
+
+/** Valida el catálogo. Una acción inválida se descarta sola; una forma general inválida da acciones: null. */
+export function validarCatalogo(datos) {
+  if (datos === null || typeof datos !== 'object' || datos.version !== 1 || !Array.isArray(datos.acciones)) {
+    return { acciones: null, avisos: ['catálogo inválido: se espera {version: 1, acciones: [...]}'] };
+  }
+  const acciones = []; const avisos = []; const vistos = new Set();
+  for (const [i, a] of datos.acciones.entries()) {
+    const m = motivo(a) ?? (vistos.has(a.id) ? 'id repetido' : null);
+    if (m) { avisos.push(`acción ${i + 1}: ${m}`); continue; }
+    if (acciones.length >= TOPE) { avisos.push(`más de ${TOPE} acciones: se ignoran las siguientes`); break; }
+    vistos.add(a.id);
+    const n = { id: a.id, etiqueta: a.etiqueta, icono: a.icono, tipo: a.tipo, riesgo: a.riesgo ?? 'normal' };
+    if (a.tipo === 'tecla') n.tecla = a.tecla;
+    if (a.tipo === 'audio') n.audio = a.audio;
+    if (a.tipo === 'url') n.url = a.url;
+    if (a.tipo === 'programa') { n.programa = a.programa; n.argumentos = Object.freeze([...(a.argumentos ?? [])]); }
+    acciones.push(Object.freeze(n));
+  }
+  return { acciones, avisos };
+}
+
+/** Catálogo en disco: lo crea si falta, lo relee al cambiar la fecha y conserva el último válido. */
+export function crearCatalogo({ ruta, proteger = protegerArchivoWindows, avisar = () => {} }) {
+  let vigente = []; let marca = null;
+
+  function crearInicial() {
+    mkdirSync(dirname(ruta), { recursive: true });
+    const tmp = ruta + '.tmp';
+    writeFileSync(tmp, JSON.stringify(CATALOGO_INICIAL, null, 2), 'utf8');
+    renameSync(tmp, ruta);
+    if (proteger(ruta) === false) avisar('no se pudo restringir el acceso a acciones.json');
+  }
+
+  function lista() {
+    try {
+      if (!existsSync(ruta)) crearInicial();
+      const st = statSync(ruta);
+      const m = `${st.mtimeMs}:${st.size}`;
+      if (m !== marca) {
+        marca = m;
+        let datos;
+        try { datos = JSON.parse(readFileSync(ruta, 'utf8')); } catch { datos = null; }
+        const r = validarCatalogo(datos);
+        if (r.acciones === null) avisar('acciones.json inválido: se sigue con el último catálogo válido');
+        else { vigente = r.acciones; for (const a of r.avisos) avisar('acciones.json: ' + a); }
+      }
+    } catch (e) { avisar('no se pudo leer acciones.json: ' + e.message); }
+    return vigente;
+  }
+  return { lista };
+}

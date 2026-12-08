@@ -60,7 +60,8 @@ export function crearVerificador({ ahora = Date.now } = {}) {
       if (mapa.has(nonce)) return invalido;
       mapa.set(nonce, t);   // solo se recuerdan pedidos auténticos: un atacante no llena la caché
 
-      return d.revocado ? { estado: 'revocado', dispositivo: d, nonce } : { estado: 'ok', dispositivo: d, nonce };
+      const ts = Number(tsTexto);   // T-22: el servidor rechaza en rutas con efecto los ts anteriores a su arranque
+      return d.revocado ? { estado: 'revocado', dispositivo: d, nonce, ts } : { estado: 'ok', dispositivo: d, nonce, ts };
     }
   };
 }

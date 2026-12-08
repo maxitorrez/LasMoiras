@@ -77,10 +77,68 @@ function metricas() {
   demo.discos.forEach(([u, v], i) => { p.append(el('b', null, u + ' ' + v + '%')); if (i < demo.discos.length - 1) p.append(' · '); });
 }
 
+// Botonera real (acciones-v1 §7): el toque manda solo el id; la PC decide qué se ejecuta.
+const ICONOS = new Set(['i-play', 'i-sig', 'i-vol-menos', 'i-vol-mas', 'i-mic', 'i-web', 'i-claude', 'i-code', 'i-server']);
+const esMic = (a) => a.tipo === 'audio';
+function marcarMic(b, a) {
+  const on = a.activo === true;
+  b.classList.toggle('activa', on); b.setAttribute('aria-pressed', String(on));
+  b.lastChild.textContent = on ? 'Mic silenciado' : a.etiqueta;
+}
+function fallaBoton(b, texto) {
+  b.classList.add('error'); avisar('No se pudo: ' + texto);
+  setTimeout(() => b.classList.remove('error'), 2000);
+}
+function finConfirmar(b, a) {
+  clearTimeout(b._conf?.t); b._conf = null; b.classList.remove('confirmar');
+  if (esMic(a)) marcarMic(b, a); else b.lastChild.textContent = a.etiqueta;
+}
+async function tocarAccion(a, b) {
+  if (b._ocupado) return;
+  Moiras.vibrar(20);
+  const conf = b._conf && Date.now() < b._conf.hasta ? b._conf.token : null;
+  b._ocupado = true;
+  const r = await Moiras.api('POST', '/api/v1/acciones/' + a.id, conf ? { confirmacion: conf } : {});
+  b._ocupado = false;
+  if (conf) finConfirmar(b, a);
+  const d = r.datos || {};
+  if (r.status === 0 || !r.verificada) return fallaBoton(b, 'la PC no respondió');
+  if (r.status === 200 && d.resultado === 'hecho') {
+    Moiras.vibrar(15);
+    if (esMic(a)) { a.activo = d.detalle === 'silenciado'; marcarMic(b, a); avisar(a.activo ? 'Micrófono silenciado' : 'Micrófono activo'); }
+    else avisar(a.etiqueta + ': hecho');
+    return;
+  }
+  if (r.status === 200 && d.resultado === 'requiere-confirmacion' && typeof d.confirmacion === 'string') {
+    b._conf = { token: d.confirmacion, hasta: Date.now() + 5000, t: setTimeout(() => finConfirmar(b, a), 5000) };
+    b.classList.add('confirmar'); b.lastChild.textContent = 'Tocá de nuevo';
+    return;
+  }
+  if (r.status === 200 && d.resultado === 'fallo') return fallaBoton(b, d.detalle || 'la acción falló');
+  if (r.status === 409) return fallaBoton(b, 'la confirmación venció; tocá de nuevo');
+  if (r.status === 429) return fallaBoton(b, 'demasiados toques seguidos');
+  if (r.status === 404) return fallaBoton(b, 'la PC ya no tiene esa acción');
+  fallaBoton(b, 'respuesta inesperada (' + r.status + ')');
+}
+let firmaAcciones = '';
+function ponerAcciones(lista) {
+  const limpias = lista.filter((a) => a && typeof a.id === 'string' && typeof a.etiqueta === 'string')
+    .map((a) => ({ id: a.id, etiqueta: a.etiqueta, icono: ICONOS.has(a.icono) ? a.icono : 'i-code', tipo: a.tipo, riesgo: a.riesgo, activo: a.activo }));
+  const firma = JSON.stringify(limpias);
+  if (firma === firmaAcciones) return;   // sin cambios: no se rearman los botones (perderían el «Tocá de nuevo»)
+  firmaAcciones = firma; demo.acciones = limpias; acciones();
+}
+
 function acciones() {
   const c = $('#acciones'); c.replaceChildren();
+  if (REAL && !demo.acciones.length) { c.append(el('p', 'acciones-vacio', 'Sin acciones: editá acciones.json en la PC')); return; }
   demo.acciones.forEach((a) => {
     const b = el('button', 'accion'); b.append(icono(a.icono), el('span', null, a.etiqueta));
+    if (REAL) {
+      if (esMic(a)) marcarMic(b, a);
+      b.addEventListener('click', () => tocarAccion(a, b));
+      c.append(b); return;
+    }
     b.addEventListener('click', () => {
       if (navigator.vibrate) navigator.vibrate(20);
       if (a.falla) { b.classList.add('error'); avisar('No se pudo: el navegador no respondió'); setTimeout(() => b.classList.remove('error'), 2000); return; }
@@ -399,6 +457,7 @@ function vigilar() {
       }
       if (r.datos && Array.isArray(r.datos.sesiones)) pintarSesiones(r.datos.sesiones);
       if (r.datos && Array.isArray(r.datos.permisos)) ponerPermisos(r.datos.permisos, r.datos.ahora);
+      if (r.datos && Array.isArray(r.datos.acciones)) ponerAcciones(r.datos.acciones);
     }
     else if (r.status === 401) { vigilando = false; await Moiras.olvidar(); pantallaEmparejar(); avisar('Este teléfono ya no está autorizado'); return; }
     else conexion(false);

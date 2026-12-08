@@ -2,7 +2,7 @@
 // le pega por HTTP (con pedidos firmados del protocolo v1) y apaga SOLO ese hijo.
 // Uso: HUMO_PUERTO=<puerto libre> node scripts/humo.mjs   (por defecto 5330: no usarlo con el Cloto real en marcha)
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
@@ -114,6 +114,18 @@ try {
   anotar('post-tool-use cierra: el hook recibe vacío', r4.status === 200 && r4.cuerpo === '', true);
   anotar('decisión tardía tras la terminal → ya-respondido', JSON.parse((await decidirFirmado(p4.id, { decision: 'aprobar' })).cuerpo).resultado, 'ya-respondido');
   anotar('id desconocido → 404', (await decidirFirmado('noexiste', { decision: 'aprobar' })).status, 404);
+  // FR-007 con el ayudante real (sin pulsar teclas ni abrir nada): catálogo inicial creado, ids y cuerpos rechazados, T-22
+  const accionFirmada = async (id, cuerpo = '{}', ts = Date.now()) => {
+    const ruta = `/api/v1/acciones/${id}`, nonce = nuevoNonce();
+    return pedir({ metodo: 'POST', ruta, cuerpo, cabeceras: { 'content-type': 'application/json', authorization: cabeceraAutorizacion('humo-1', CRED, { metodo: 'POST', ruta, ts, nonce, cuerpo }) } });
+  };
+  const botonera = JSON.parse((await firmado()).cuerpo).acciones;
+  anotar('estado trae los 6 botones del catálogo inicial', botonera?.map((a) => a.id).join(','), 'media.play,media.siguiente,vol.menos,vol.mas,mic,web');
+  anotar('acciones.json creado en la carpeta de datos', existsSync(join(datos, 'acciones.json')), true);
+  anotar('acción inexistente → 404', (await accionFirmada('no-existe')).status, 404);
+  anotar('acción con id inyectado → 404', (await accionFirmada('web%3Bcalc')).status, 404);
+  anotar('acción con args en el cuerpo → 400', (await accionFirmada('web', '{"args":["file:///c:/"]}')).status, 400);
+  anotar('acción con ts anterior al arranque (T-22) → 401', (await accionFirmada('no-existe', '{}', Date.now() - 20_000)).status, 401);
   console.log('salud:', s.cuerpo);
 } finally {
   hijo.kill();

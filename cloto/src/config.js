@@ -6,6 +6,8 @@ export const PUERTO = Number(process.env.LASMOIRAS_PUERTO || 5330);
 export const DATOS = process.env.LASMOIRAS_DATOS || join(process.env.LOCALAPPDATA || '.', 'LasMoiras');
 export const RUTA_DISPOSITIVOS = join(DATOS, 'dispositivos.json');
 export const RUTA_REGISTRO = join(DATOS, 'registro.jsonl');
+export const RUTA_ACCIONES = join(DATOS, 'acciones.json');
+export const EXPLORER = join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe');
 
 /** adb: variable propia → ANDROID_HOME → SDK estándar de Windows → «adb» del PATH. */
 export function rutaAdb(env = process.env, existe = existsSync) {

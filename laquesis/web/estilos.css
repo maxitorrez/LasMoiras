@@ -76,6 +76,8 @@ body.sin-conexion .urdimbre, body.sin-conexion .trama, body.sin-conexion .pesa {
 .accion:active { background: var(--lana-oscura-2); }
 .accion.activa { border-color: var(--lana); background: #2E2620; }
 .accion.error { border-color: var(--granada); color: var(--granada-texto); }
+.accion.confirmar { border-color: var(--granada-texto); color: var(--granada-texto); font-weight: 600; }
+.acciones-vacio { grid-column: 1 / -1; color: var(--tenue); font-size: 13px; margin: 0; }
 
 /* Telar */
 .telar { position: relative; display: flex; justify-content: space-evenly; align-items: stretch; padding: 0 8px 6px; min-width: 0; }

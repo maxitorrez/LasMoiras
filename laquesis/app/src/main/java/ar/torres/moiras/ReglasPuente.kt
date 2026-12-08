@@ -14,12 +14,15 @@ object ReglasPuente {
 
     private val DECISION = Regex("""^/api/v1/permisos/[A-Za-z0-9_-]{22}/decision$""")
     private val TOKEN_CONFIRMACION = Regex("""^[A-Za-z0-9_-]{16,64}$""")
+    private val ACCION = Regex("""^/api/v1/acciones/[a-z0-9][a-z0-9.-]{0,39}$""")
 
     /** Solo GET/POST a rutas de la API v1 de Cloto, sin «..», consulta ni dominio. */
     fun permitida(metodo: String, ruta: String): Boolean {
         if (metodo != "GET" && metodo != "POST") return false
         // Permisos de Átropos (v1 §4): solo la decisión, con id base64url de 128 bits (distingue mayúsculas).
         if (ruta.startsWith("/api/v1/permisos")) return metodo == "POST" && DECISION.matches(ruta)
+        // Botonera (acciones v1 §7): solo el id del catálogo; ningún parámetro viaja en la ruta.
+        if (ruta.startsWith("/api/v1/acciones")) return metodo == "POST" && ACCION.matches(ruta) && !ruta.contains("..")
         if (!RUTA.matches(ruta) || ruta.contains("..")) return false
         // Emparejamientos: solo crear y confirmar (protocolo v1 §4); ya no hay consulta por id.
         if (ruta.startsWith("/api/v1/emparejamientos/")) return metodo == "POST" && CONFIRMAR.matches(ruta)
@@ -40,10 +43,21 @@ object ReglasPuente {
         return true
     }
 
-    /** Ruta permitida y, si es una decisión, también su cuerpo. */
+    /** Cuerpo de una acción: exactamente {} o {confirmacion: token} (acciones v1 §3). */
+    fun cuerpoAccionValido(cuerpo: String): Boolean {
+        val j = try { JSONObject(cuerpo) } catch (e: Exception) { return false }
+        val claves = j.keys().asSequence().toSet()
+        if (claves.isEmpty()) return true
+        if (claves != setOf("confirmacion")) return false
+        val c = j.opt("confirmacion")
+        return c is String && TOKEN_CONFIRMACION.matches(c)
+    }
+
+    /** Ruta permitida y, si es una decisión o una acción, también su cuerpo. */
     fun solicitudPermitida(metodo: String, ruta: String, cuerpo: String?): Boolean {
         if (!permitida(metodo, ruta)) return false
         if (DECISION.matches(ruta)) return cuerpo != null && cuerpoDecisionValido(cuerpo)
+        if (ACCION.matches(ruta)) return cuerpo != null && cuerpoAccionValido(cuerpo)
         return true
     }
 
