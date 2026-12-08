@@ -56,6 +56,11 @@
 - ADR-005 ampliado: desde el teléfono solo se responde `allow`/`deny`; Cloto nunca envía `updatedInput` ni `updatedPermissions` (T-09).
 - T-16 (depuración USB activa) aceptada formalmente.
 
+## D-006 — Paso 4c de seguridad (2026-12-08, aprobado por el Señor)
+- ADR-005 reemplazado: pedidos firmados con HMAC (credencial nunca viaja) y respuestas firmadas (autenticación mutua); solo un 401 firmado borra la credencial (M-1). Cloto guarda la credencial con ACL (ya no solo la huella).
+- BR-003 reemplazada: la PC muestra el código y el Señor lo escribe en el teléfono; 3 intentos; 120 s (M-2).
+- Detalle y vectores: `docs/architecture/protocolo-v1.md`.
+
 ## Supuestos (no críticos, a confirmar)
 - S-001: el panel corre en la PC Windows 11 del Señor, que está prendida mientras trabaja.
 - S-002: ~~el teléfono queda fijo y enchufado~~ → confirmado por el Señor (2026-12-07).
