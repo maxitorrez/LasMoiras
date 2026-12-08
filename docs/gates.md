@@ -16,3 +16,5 @@
 | 2026-12-07 | E4 Amenazas | Aprobado | Los tres puntos aprobados: BR-007 cambiada, teléfono solo allow/deny, T-16 aceptada formalmente | el Señor («ok») |
 | 2026-12-07 | E5 Testing y backlog | Entregado | `docs/testing/`: estrategia por niveles, TC-001..023, SEC-01..34, REG-01..03, matriz de trazabilidad y backlog de 9 pasos | — |
 | 2026-12-07 | **Revisión de alcance y arquitectura** | Pendiente | Aprobación explícita del Señor antes de escribir código de producto (E6) | — |
+| 2026-12-07 | Revisión de alcance y arquitectura | Aprobado | Inicio de E6 | el Señor («si») |
+| 2026-12-08 | E6 paso 4c (seguridad) | Aprobado por verificación | Revisión security T-04: M-1, M-2, B-3 (tras arreglo), B-4, B-5, I-1, I-2, I-3 cerrados; sin Críticos/Altos/Medios nuevos; N-1 (T-22) queda para T-06. Cloto 115/116 (1 saltada), humo 18/18, JVM 27/27, emparejamiento real en el e22 | Ares (verificación) — falta el visto bueno del Señor |

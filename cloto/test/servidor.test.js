@@ -230,6 +230,18 @@ test('FR-001 POST /emparejamientos sin credencial → 201 {id, vence} sin códig
   assert.equal((await pedir(puerto, { metodo: 'POST', ruta: '/api/v1/emparejamientos', cabeceras: json, cuerpo: '{no' })).status, 400);
 });
 
+test('B-3 (T-04) los /confirmar rechazados se anotan como rechazo de auth (el registro los agrega por minuto); el aprobado queda aparte', async (t) => {
+  let n = 0;
+  const emparejador = { pedir: async () => ({}), confirmar: () => (++n <= 20 ? { status: 409, cuerpo: '{"estado":"cancelado"}' } : { status: 200, cuerpo: '{}', firma: 'f' }) };
+  const { puerto, anotados } = await levantar(t, { emparejador });
+  const ruta = `/api/v1/emparejamientos/${'c'.repeat(32)}/confirmar`;
+  for (let i = 0; i < 21; i++) await pedir(puerto, { metodo: 'POST', ruta, cabeceras: json, cuerpo: '{"prueba":"x"}' });
+  const rechazos = anotados.filter((e) => /confirmar/.test(e.detalle) && e.resultado !== 'aprobado');
+  assert.equal(rechazos.length, 20);
+  assert.ok(rechazos.every((e) => e.tipo === 'auth' && e.resultado === 'rechazado'), JSON.stringify(rechazos[0]));
+  assert.deepEqual(anotados.filter((e) => e.resultado === 'aprobado').map((e) => e.tipo), ['emparejamiento']);
+});
+
 test('FR-001 demasiados emparejamientos → 429', async (t) => {
   const emparejador = { pedir: async () => { throw Object.assign(new Error(), { codigo: 'demasiados' }); }, confirmar: () => null };
   const { puerto } = await levantar(t, { emparejador });

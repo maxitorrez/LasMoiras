@@ -90,7 +90,10 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
         if (typeof cuerpo?.prueba !== 'string') return error(res, 400, 'prueba-invalida', 'Falta la prueba.');
         const r = emparejador.confirmar(mConf[1], cuerpo.prueba);
         if (!r) return error(res, 404, 'no-encontrado', 'Emparejamiento desconocido.');
-        registro.anotar({ tipo: 'emparejamiento', detalle: 'confirmar ' + r.status, resultado: r.status === 200 ? 'aprobado' : 'rechazado-' + r.status });
+        // B-3 (T-04): los rechazos van como «auth rechazado», que el registro agrega por minuto (un bucle no tapa la auditoría)
+        registro.anotar(r.status === 200
+          ? { tipo: 'emparejamiento', detalle: 'confirmar 200', resultado: 'aprobado' }
+          : { tipo: 'auth', detalle: 'confirmar ' + r.status, resultado: 'rechazado' });
         return enviar(res, r.status, r.cuerpo, r.firma);
       }
 
