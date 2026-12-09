@@ -1,0 +1,63 @@
+# Widgets v1 — diez widgets inspirados en PhoneBox (FR-011..020, paso 10)
+
+Fecha: 2026-12-09 · Decisión: D-009 · Estado: **aprobado por el Señor (2026-12-09)**; la tanda 10a empieza después de cerrar M-1
+Base: catálogo de PhoneBox (README, 2026-12-09). Se toma la idea, no el código (D-001).
+
+## 1. Reglas comunes
+
+- **El teléfono no sale a la red.** Todo dato lo junta Cloto y Láquesis lo lee por `GET` firmado (protocolo v1). CSP `connect-src 'none'` se mantiene; `ReglasPuente` admite solo las rutas exactas de esta tabla.
+- **Solo lectura**, salvo W4 (cerrar proceso, riesgo alto) y W9 (temporizador, vive solo en el teléfono).
+- **Sin dato, el widget lo dice** («sin datos», «sin conexión a GitHub») y nunca inventa un valor ni muestra el último como si fuera actual: cada respuesta lleva `ts` y el widget marca «viejo» si pasa el doble de su intervalo.
+- **Estética del telar:** sin librerías de gráficos; SVG propio; oro solo para lo vivo, índigo solo para «te espera», granada para fallas (DESIGN.md).
+- **Costo en la PC:** cada fuente tiene su intervalo y un tope; ninguna corre si no hay un teléfono conectado en los últimos 60 s.
+
+## 2. Los diez widgets
+
+| # | FR | Widget | Dónde | Fuente (Cloto) | Intervalo | Ruta |
+|---|---|---|---|---|---|---|
+| W1 | FR-011 | Cuotas de Claude | Claude | Datos de uso que Claude Code entrega a su línea de estado (a verificar con un fixture real; si la versión instalada no los da, el widget se oculta: R-07) | al llegar | `GET /api/v1/claude/cuotas` |
+| W2 | FR-012 | Detalle de sesión | Claude (al tocar un hilo) | `transcript_path` de los hooks, validado dentro de `%USERPROFILE%\.claude\projects\`; se leen solo modelo y tokens del último mensaje (lectura acotada del final del archivo) | al tocar | `GET /api/v1/sesiones/{id}/detalle` |
+| W3 | FR-013 | Gráficos del sistema | Inicio | El muestreo actual de FR-002, guardado en un anillo de 300 muestras (10 min a 2 s) | 2 s | `GET /api/v1/estado/historial` |
+| W4 | FR-014 | Procesos | Tablero | Los 5 que más CPU y RAM usan (el muestreador PowerShell ya abierto); **cerrar** = acción de riesgo alto con doble toque, nunca procesos del sistema ni de Cloto/HADES/PanelAres | 5 s | `GET /api/v1/procesos`, `POST /api/v1/procesos/{pid}/cerrar` |
+| W5 | FR-015 | Reloj y clima | Inicio | Reloj del teléfono; clima de open-meteo (HTTPS, sin clave) con coordenadas fijas en `%LOCALAPPDATA%\LasMoiras\widgets.json` | 15 min | `GET /api/v1/clima` |
+| W6 | FR-016 | Now Playing | Inicio, sobre la botonera | Sesión multimedia de Windows (`GlobalSystemMediaTransportControlsSessionManager`) por el ayudante PowerShell ya abierto: título, artista, app, avance, tapa ≤ 256 KiB | 2 s | `GET /api/v1/multimedia` |
+| W7 | FR-017 | Estado de sitios | Tablero | Puertos de `servidores.json` + URLs fijas en `widgets.json` (p. ej. el Portfolio publicado); solo `HEAD`/`GET` con plazo de 5 s, sin seguir redirecciones a otro host | 1 min | `GET /api/v1/sitios` |
+| W8 | FR-018 | GitHub y CI | Tablero | `gh` de la PC (la credencial queda en la PC): último commit y estado del último CI de los proyectos en curso con remoto | 5 min | `GET /api/v1/github` |
+| W9 | FR-019 | Pomodoro / temporizador | Tablero | Solo en el teléfono; al terminar, aviso nativo (vibración + notificación, `AvisoNativo.kt`) | — | — |
+| W10 | FR-020 | Pendientes | Tablero | Sección «Pendientes» de cada `resumen/RESUMEN.md` en curso (el mismo lector de FR-008), solo casillas sin marcar | 1 min | `GET /api/v1/pendientes` |
+
+**Pestaña nueva «Tablero»:** grilla fija de W4, W7, W8, W9 y W10, pensada para 914×411 dp (e22) y 1032×416 dp (g24). Inicio suma W3, W5 y W6 sin quitar métricas ni botonera.
+
+## 3. Tandas (paso 10)
+
+| Tanda | Widgets | Por qué juntos |
+|---|---|---|
+| 10a | W3, W5, W9 | Usan datos que ya existen o nada de la PC; casi sin superficie nueva (solo la salida a open-meteo) |
+| 10b | W1, W2 | Claude Code: leer transcripts y datos de uso; necesitan fixtures reales |
+| 10c | W6, W4 | Ayudante PowerShell; W4 trae la única acción nueva de riesgo alto |
+| 10d | W7, W8, W10 | Salidas de red y `gh`; lectura del vault |
+
+## 4. Seguridad (adenda a E4, se completa al aprobar)
+
+- **T-23 (nueva) Salida a internet de Cloto** (W5, W7, W8): solo hosts de una lista fija en código o en `widgets.json` con ACL del usuario; sin redirecciones cruzadas; respuesta ≤ 256 KiB; nada del teléfono llega a una URL.
+- **T-24 (nueva) Lectura de transcripts** (W2): ruta del hook normalizada y confinada a `.claude\projects`; solo campos `model` y `usage`; nunca se manda texto de la conversación al teléfono.
+- **T-25 (nueva) Cerrar procesos** (W4): lista de exclusión (PID 0/4, servicios, `csrss`, `winlogon`, Cloto, su vigilante, HADES, PanelAres), doble toque + token de 5 s (como Átropos), registro en `registro.jsonl`; sube el riesgo de M-1: no se construye antes de cerrar M-1.
+- W6: la tapa del disco se reencoda a PNG en Cloto; nunca se pasa una URL ni una ruta al teléfono.
+
+## 5. Criterios de aceptación (se pasan a `docs/testing/` al aprobar)
+
+- AC-028 W3: el gráfico de CPU de la PC acompaña al Administrador de tareas en una carga de 30 s (diferencia ≤ 10 puntos).
+- AC-029 W5: sin internet en la PC, el widget dice «sin datos del clima» y el resto de Inicio sigue igual.
+- AC-030 W9: el temporizador termina con la pantalla atenuada y el teléfono vibra y la enciende.
+- AC-031 W1: con la versión instalada de Claude Code, las cuotas del widget coinciden con `/usage`; si no hay datos, el widget no aparece.
+- AC-032 W2: tocar un hilo muestra modelo y tokens de esa sesión; ningún texto de la conversación sale de la PC (verificado en el tráfico de Cloto).
+- AC-033 W6: con Spotify o YouTube en Chrome sonando, título y avance coinciden en ≤ 3 s.
+- AC-034 W4: cerrar un proceso de prueba pide doble toque; Cloto, HADES y procesos del sistema no muestran el botón.
+- AC-035 W7: apagar un servidor de Desarrollos lo pasa a «caído» en ≤ 1 min.
+- AC-036 W8: un push con CI fallido aparece en granada en ≤ 5 min.
+- AC-037 W10: marcar una casilla en un RESUMEN la saca del widget en ≤ 1 min.
+
+## 6. Abierto
+
+- W1 depende de que Claude Code entregue datos de uso localmente; se verifica con un fixture real al empezar 10b.
+- Coordenadas del clima: Ciudad Autónoma de Buenos Aires (elegida por el Señor, 2026-12-09) → latitud −34,6037, longitud −58,3816, zona `America/Argentina/Buenos_Aires`; van en `widgets.json`.

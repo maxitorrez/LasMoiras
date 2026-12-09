@@ -2,7 +2,7 @@
 // carpeta, programas y comando de servidor los resuelve la PC. Nunca se lee un comando del repositorio (T-07).
 import { readdirSync, realpathSync, lstatSync, openSync, readSync, closeSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { ID_DESARROLLO, huellaServidor } from './servidores.js';
+import { ID_DESARROLLO } from './servidores.js';
 
 export { ID_DESARROLLO };
 const PROHIBIDO_G = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
@@ -55,8 +55,11 @@ const espera = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref
 
 export function crearDesarrollos({
   raiz, servidores, confirmados, programas, lanzar, lanzarServidor, puertoAbierto, abrirVentana, tunel, registro,
+  huellaDe = () => null,   // M-1: (id, carpeta, s) → HMAC con la clave de integridad; sin ella, nada confirmado
   ahora = Date.now, plazoArranqueMs = 30_000, sondeoMs = 500, cacheMs = 5_000
 }) {
+  const huellaServidor = (id, carpeta, s) => huellaDe(id, carpeta, s);
+  const esConfirmada = (h) => typeof h === 'string' && confirmados.tiene(h);
   let cache = null;
   const estados = new Map();     // id → { estado: 'arrancando' | 'fallo', huella, puerto, detalle?, turno }
   const ventanas = new Set();    // ids con ventana de confirmación abierta
@@ -70,6 +73,7 @@ export function crearDesarrollos({
     return cache.lista;
   };
   const asegurarTunel = (p) => { if (!conTunel.has(p)) { conTunel.add(p); tunel.asegurar(p); } };
+  const quitarTunel = (p) => { if (conTunel.has(p)) { conTunel.delete(p); tunel.quitar?.(p); } };   // B-1
   const dentroDelLimite = (disp) => {
     const t = ahora(); const v = (toques.get(disp) ?? []).filter((x) => t - x < 1000);
     if (v.length >= LIMITE_POR_SEGUNDO) { toques.set(disp, v); return false; }
@@ -78,11 +82,12 @@ export function crearDesarrollos({
 
   async function estadoServidor(d, s) {
     const h = huellaServidor(d.id, d.carpeta, s);
-    if (!confirmados.tiene(h)) return { estado: 'sin-confirmar', puerto: s.puerto };
+    if (!esConfirmada(h)) return { estado: 'sin-confirmar', puerto: s.puerto };
     const st = estados.get(d.id);
     if (st && st.huella === h && st.estado === 'arrancando') return { estado: 'arrancando', puerto: s.puerto };
-    if (st && st.huella === h && st.estado === 'fallo') return { estado: 'fallo', puerto: s.puerto, detalle: st.detalle };
+    if (st && st.huella === h && st.estado === 'fallo') { quitarTunel(s.puerto); return { estado: 'fallo', puerto: s.puerto, detalle: st.detalle }; }
     if (await puertoAbierto(s.puerto)) { asegurarTunel(s.puerto); return { estado: 'listo', puerto: s.puerto }; }
+    quitarTunel(s.puerto);
     return { estado: 'apagado', puerto: s.puerto };
   }
 
@@ -107,8 +112,8 @@ export function crearDesarrollos({
 
   async function servidor(d, s, dispositivo) {
     const h = huellaServidor(d.id, d.carpeta, s);
-    if (!confirmados.tiene(h)) {
-      if (!ventanas.has(d.id)) {
+    if (!esConfirmada(h)) {
+      if (!ventanas.has(d.id) && typeof h === 'string') {
         ventanas.add(d.id);
         Promise.resolve()
           .then(() => abrirVentana({ id: d.id, carpeta: d.carpeta, programa: s.programa, argumentos: [...s.argumentos], puerto: s.puerto }).termino)

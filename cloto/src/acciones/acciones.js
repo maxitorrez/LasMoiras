@@ -10,7 +10,16 @@ const PUBLICOS = ['id', 'etiqueta', 'icono', 'tipo', 'riesgo', 'grupo'];
 // Códigos fijos que contesta el ayudante (teclado-audio.ps1) → motivo que ve el Señor
 const MOTIVOS = { 'sin-microfono': 'no hay micrófono en la PC', 'fallo-pc': 'no se pudo en la PC', 'orden-desconocida': 'orden desconocida' };
 const motivoDe = (r) => (r?.error ? (Object.hasOwn(MOTIVOS, r.error) ? MOTIVOS[r.error] : r.error) : 'la PC no respondió');
-const igual =(a, b) => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
+const igual = (a, b) => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
+
+/** Lo que se confirma en la PC de una acción (integridad-v1 §3); null si sale de una tabla fija del código. */
+export function partesAccion(a) {
+  if (a.tipo === 'programa') return ['accion', a.id, 'programa', a.programa, [...(a.argumentos ?? [])], a.logo ?? null];
+  if (a.tipo === 'url') return ['accion', a.id, 'url', a.url];
+  return null;
+}
+// Sin confirmación configurada nada que ejecute programas pasa (falla cerrada)
+const SIN_CONFIRMACION = { huellaDe: () => null, confirmados: { tiene: () => false, agregar() {} }, abrirVentana: () => ({ termino: Promise.resolve('cancelar') }) };
 
 /**
  * @param {object} o
@@ -19,17 +28,38 @@ const igual =(a, b) => timingSafeEqual(createHash('sha256').update(a).digest(), 
  * @param {{orden: (o: string) => Promise<object|null>, micSilenciado: () => boolean|null}} o.ayudante
  * @param {{anotar: Function}} o.registro
  * @param {string} o.explorer                               ruta absoluta de explorer.exe (abre las url)
+ * @param {{huellaDe: (a: object) => string, confirmados: {tiene: Function, agregar: Function}, abrirVentana: Function}} o.confirmacion
+ *        M-1: programa y url se ejecutan solo con su huella confirmada en la PC (integridad-v1 §4)
  */
-export function crearAcciones({ catalogo, lanzar, ayudante, registro, ahora = Date.now, explorer, aleatorio = () => randomBytes(16).toString('base64url') }) {
+export function crearAcciones({ catalogo, lanzar, ayudante, registro, ahora = Date.now, explorer, confirmacion = SIN_CONFIRMACION, aleatorio = () => randomBytes(16).toString('base64url') }) {
   const tokens = new Map();   // `${dispositivo}\n${id}` → { token, vence }
   const toques = new Map();   // dispositivo → [ts]
+  const ventanas = new Set(); // ids con ventana de confirmación abierta en la PC
 
   const anotar = (dispositivo, detalle, resultado) => registro.anotar({ tipo: 'accion', dispositivo, detalle, resultado });
   const buscar = (id) => (typeof id === 'string' && ID_ACCION.test(id) ? catalogo().find((a) => a.id === id) : undefined);
+  const necesita = (a) => partesAccion(a) !== null;
+  const confirmada = (a) => { const h = confirmacion.huellaDe(a); return typeof h === 'string' && confirmacion.confirmados.tiene(h); };
+
+  function pedirEnPc(a, dispositivo) {
+    if (ventanas.has(a.id)) return;
+    const h = confirmacion.huellaDe(a);
+    ventanas.add(a.id);
+    Promise.resolve()
+      .then(() => confirmacion.abrirVentana({ etiqueta: a.etiqueta, tipo: a.tipo, programa: a.programa ?? null, argumentos: [...(a.argumentos ?? [])], url: a.url ?? null, logo: a.logo ?? null }).termino)
+      .then((r) => {
+        const ok = r === 'permitir' && typeof h === 'string';
+        if (ok) confirmacion.confirmados.agregar(h);
+        anotar(dispositivo, `${a.id} ${a.tipo}`, ok ? 'confirmado-en-pc' : 'no-confirmado');
+      })
+      .catch(() => {})
+      .finally(() => ventanas.delete(a.id));
+  }
 
   function lista() {
     return catalogo().map((a) => {
       const x = Object.fromEntries(PUBLICOS.map((k) => [k, a[k]]));
+      if (necesita(a) && !confirmada(a)) x.confirmada = false;
       if (a.tipo === 'audio' && a.audio === 'mic.alternar') {
         const s = ayudante.micSilenciado();
         if (typeof s === 'boolean') x.activo = s;
@@ -79,6 +109,13 @@ export function crearAcciones({ catalogo, lanzar, ayudante, registro, ahora = Da
     if (!dentroDelLimite(dispositivo)) {
       anotar(dispositivo, `${a.id} ${a.tipo}`, 'limite');
       return { status: 429, cuerpo: { error: 'demasiados', mensaje: 'Demasiados toques.' } };
+    }
+
+    // M-1: lo que ejecuta programas se confirma en la PC antes que nada (también antes del doble toque)
+    if (necesita(a) && !confirmada(a)) {
+      pedirEnPc(a, dispositivo);
+      anotar(dispositivo, `${a.id} ${a.tipo}`, 'confirmar-en-pc');
+      return { status: 200, cuerpo: { resultado: 'confirmar-en-pc' } };
     }
 
     if (a.riesgo === 'alto') {

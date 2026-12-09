@@ -21,20 +21,21 @@ test('contesta en orden aunque las órdenes lleguen juntas', async (t) => {
   assert.deepEqual(r.map((x) => x.eco), ['uno', 'dos', 'tres']);
 });
 
+// Plazos holgados donde no se mide el vencimiento: bajo la suite en paralelo arrancar un node hijo puede pasar los 300 ms
 test('sin respuesta en el plazo → null, y la orden siguiente funciona (proceso relanzado)', async (t) => {
-  const a = doble(t);
+  const a = doble(t, { plazoMs: 1500 });
   assert.equal(await a.orden('lento'), null);
   assert.equal((await a.orden('otra')).eco, 'otra');
 });
 
 test('si el proceso muere, la orden pendiente da null y la siguiente lo relanza', async (t) => {
-  const a = doble(t);
+  const a = doble(t, { plazoMs: 4000 });
   assert.equal(await a.orden('morir'), null);
   assert.equal((await a.orden('vuelve')).eco, 'vuelve');
 });
 
 test('las órdenes con salto de línea se rechazan sin mandarse', async (t) => {
-  const a = doble(t);
+  const a = doble(t, { plazoMs: 4000 });
   assert.equal(await a.orden('tecla 179\nmic alternar'), null);
   assert.equal((await a.orden('ok')).eco, 'ok');
 });

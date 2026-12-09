@@ -7,6 +7,7 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('./dialogo-servidor.ps1', import.meta.url));
+const SCRIPT_ACCION = fileURLToPath(new URL('../acciones/dialogo-accion.ps1', import.meta.url));
 
 /** ¿Algo acepta conexiones en 127.0.0.1:puerto? */
 export function puertoAbierto(puerto, plazoMs = 500) {
@@ -48,9 +49,23 @@ export function argumentosVentanaServidor({ id, carpeta, programa, argumentos, p
   };
 }
 
-/** Abre VEN-002. `termino` resuelve 'permitir' solo si el Señor tocó «Permitir»; cualquier otra cosa es 'cancelar' o 'vencido'. */
-export function abrirVentanaServidor(datos, { lanzar = spawn } = {}) {
-  const { comando, argumentos, opciones } = argumentosVentanaServidor(datos);
+/** VEN-003 (integridad-v1 §4): confirmar en la PC un atajo nuevo o cambiado. */
+export function argumentosVentanaAccion({ etiqueta, tipo, programa, argumentos = [], url, logo, plazoS = 120 }) {
+  return {
+    comando: 'powershell.exe',
+    argumentos: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-STA', '-File', SCRIPT_ACCION],
+    opciones: {
+      shell: false, windowsHide: false,
+      env: { ...process.env, MOIRAS_ETIQUETA: etiqueta, MOIRAS_TIPO: tipo, MOIRAS_LOGO: logo ?? '', MOIRAS_COMANDO: JSON.stringify(tipo === 'url' ? [url] : [programa, ...argumentos]), MOIRAS_PLAZO: String(plazoS) }
+    }
+  };
+}
+
+export const abrirVentanaAccion = (datos, op) => abrirVentana(argumentosVentanaAccion(datos), op);
+export const abrirVentanaServidor = (datos, op) => abrirVentana(argumentosVentanaServidor(datos), op);
+
+/** Abre una ventana VEN-00x. `termino` resuelve 'permitir' solo si el Señor tocó «Permitir»; si no, 'cancelar' o 'vencido'. */
+function abrirVentana({ comando, argumentos, opciones }, { lanzar = spawn } = {}) {
   let salida = '';
   const termino = new Promise((resolve) => {
     let p;
@@ -62,14 +77,20 @@ export function abrirVentanaServidor(datos, { lanzar = spawn } = {}) {
   return { termino };
 }
 
-/** Un vigía `adb reverse` por puerto de servidor listo; se cierran todos al apagar Cloto. */
+/** Un vigía `adb reverse` por puerto de servidor listo; se quita al apagarse el servidor (B-1) y todos al apagar Cloto. */
 export function crearTuneles({ crearVigia }) {
   const vigias = new Map();
+  const cerrarUno = (v) => { try { v.cerrar(); } catch { /* adb no está */ } };
   return {
     asegurar(puerto) {
       if (vigias.has(puerto)) return;
       const v = crearVigia(puerto); vigias.set(puerto, v); v.iniciar();
     },
-    cerrar() { for (const v of vigias.values()) { try { v.cerrar(); } catch { /* adb no está */ } } }
+    quitar(puerto) {
+      const v = vigias.get(puerto);
+      if (!v) return;
+      vigias.delete(puerto); cerrarUno(v);
+    },
+    cerrar() { for (const v of vigias.values()) cerrarUno(v); vigias.clear(); }
   };
 }

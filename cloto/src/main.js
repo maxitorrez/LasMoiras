@@ -6,16 +6,17 @@ import { crearAlmacen } from './almacen/dispositivos.js';
 import { crearEmparejador } from './emparejamiento/emparejamiento.js';
 import { abrirVentana, seriesAdb } from './emparejamiento/dialogo-pc.js';
 import { spawnSync } from 'node:child_process';
-import { PUERTO, RUTA_DISPOSITIVOS, RUTA_REGISTRO, RUTA_ACCIONES, RUTA_PANEL, EXPLORER, rutaAdb, RAIZ_DESARROLLOS, RUTA_SERVIDORES, RUTA_CONFIRMADOS, CARPETA_LOGS_SERVIDORES } from './config.js';
+import { PUERTO, RUTA_DISPOSITIVOS, RUTA_REGISTRO, RUTA_ACCIONES, RUTA_PANEL, EXPLORER, rutaAdb, RAIZ_DESARROLLOS, RUTA_SERVIDORES, RUTA_CONFIRMADOS, CARPETA_LOGS_SERVIDORES, RUTA_CLAVE, RUTA_ACCIONES_CONFIRMADAS } from './config.js';
+import { crearClave, crearHuellas, huella } from './integridad/integridad.js';
 import { crearPanel } from './acciones/panel.js';
 import { crearLogos } from './acciones/logos.js';
 import { crearCatalogo, atajosPanel } from './acciones/catalogo.js';
 import { join } from 'node:path';
 import { crearDesarrollos } from './desarrollos/desarrollos.js';
-import { crearServidores, crearConfirmados } from './desarrollos/servidores.js';
-import { puertoAbierto, lanzarServidor, abrirVentanaServidor, crearTuneles } from './desarrollos/pc.js';
+import { crearServidores, huellaServidor } from './desarrollos/servidores.js';
+import { puertoAbierto, lanzarServidor, abrirVentanaServidor, abrirVentanaAccion, crearTuneles } from './desarrollos/pc.js';
 import { crearAyudante, lanzarDesprendido } from './acciones/ayudante.js';
-import { crearAcciones } from './acciones/acciones.js';
+import { crearAcciones, partesAccion } from './acciones/acciones.js';
 import { crearVigiaReverse, ejecutarAdb } from './adb/reverso.js';
 import { crearEstadoPC } from './metricas/estado-pc.js';
 import { crearMuestreador } from './metricas/muestreador.js';
@@ -54,7 +55,16 @@ const avisoAcciones = (m) => registro.anotar({ tipo: 'acciones', detalle: m, res
 const catalogo = crearCatalogo({ ruta: RUTA_ACCIONES, avisar: avisoAcciones });
 const ayudante = process.env.LASMOIRAS_SIN_AYUDANTE === '1' ? { orden: async () => null, micSilenciado: () => null, detener() {} }
   : crearAyudante({ avisar: avisoAcciones });
-const acciones = crearAcciones({ catalogo: catalogo.lista, lanzar: lanzarDesprendido, ayudante, registro, explorer: EXPLORER });
+// M-1 (integridad-v1): lo que ejecuta programas vale solo con su huella HMAC confirmada en la PC
+const clave = crearClave({ ruta: RUTA_CLAVE, avisar: (m) => { console.warn('Aviso: ' + m); registro.anotar({ tipo: 'integridad', detalle: m, resultado: 'aviso' }); } });
+const acciones = crearAcciones({
+  catalogo: catalogo.lista, lanzar: lanzarDesprendido, ayudante, registro, explorer: EXPLORER,
+  confirmacion: {
+    huellaDe: (a) => { const p = partesAccion(a); return p ? huella(clave, p) : null; },
+    confirmados: crearHuellas({ ruta: RUTA_ACCIONES_CONFIRMADAS }),
+    abrirVentana: abrirVentanaAccion
+  }
+});
 const panel = crearPanel({ ruta: RUTA_PANEL, catalogo: catalogo.lista, registro });   // FR-010
 const logos = crearLogos({ catalogo: catalogo.lista });   // panel-v1 §5
 // Desarrollos en curso (FR-008, desarrollos-v1): programas resueltos en la PC; servidores solo registrados y confirmados aquí
@@ -71,12 +81,13 @@ const tuneles = crearTuneles({
 const desarrollos = crearDesarrollos({
   raiz: RAIZ_DESARROLLOS,
   servidores: crearServidores({ ruta: RUTA_SERVIDORES, puertoCloto: PUERTO, avisar: avisoDes }).lista,
-  confirmados: crearConfirmados({ ruta: RUTA_CONFIRMADOS }),
+  confirmados: crearHuellas({ ruta: RUTA_CONFIRMADOS }),
+  huellaDe: (id, carpeta, s) => huellaServidor(clave, id, carpeta, s),
   programas: { wt: atajoClaude?.programa ?? null, claude: atajoClaude?.argumentos.at(-1) ?? null, vscode: instalados.find((a) => a.id === 'vscode')?.programa ?? null },
   lanzar: lanzarDesprendido,
   lanzarServidor: (exe, args, { cwd, id }) => lanzarServidor(exe, args, { cwd, log: join(CARPETA_LOGS_SERVIDORES, id + '.log') }),
   puertoAbierto, abrirVentana: abrirVentanaServidor,
-  tunel: process.env.LASMOIRAS_SIN_ADB === '1' ? { asegurar() {}, cerrar() {} } : tuneles,
+  tunel: process.env.LASMOIRAS_SIN_ADB === '1' ? { asegurar() {}, quitar() {}, cerrar() {} } : tuneles,
   registro
 });
 // Al cerrar se quita el túnel (adb reverse --remove) para no dejar el puerto del teléfono apuntando a la PC.

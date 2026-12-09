@@ -5,7 +5,10 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, utimesSync,
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { leerResumen, listarDesarrollos, crearDesarrollos, ID_DESARROLLO } from '../src/desarrollos/desarrollos.js';
-import { validarServidores, huellaServidor, crearServidores, crearConfirmados } from '../src/desarrollos/servidores.js';
+import { validarServidores, huellaServidor, crearServidores } from '../src/desarrollos/servidores.js';
+import { createHash } from 'node:crypto';
+
+const CLAVE = Buffer.alloc(32, 3);
 
 const EXE = process.execPath;
 
@@ -84,15 +87,24 @@ test('validarServidores: descarta entradas inválidas (puerto, programa, argumen
 
 test('huellaServidor: cambia si cambia la carpeta, el programa, un argumento o el puerto', () => {
   const s = { programa: EXE, argumentos: ['a'], puerto: 5399 };
-  const h = huellaServidor('X', 'C:\\p\\X', s);
+  const hs = (c, x) => huellaServidor(CLAVE, 'X', c, x);
+  const h = hs('C:\\p\\X', s);
   assert.match(h, /^[0-9a-f]{64}$/);
-  assert.equal(h, huellaServidor('X', 'C:\\p\\X', { ...s }));
-  for (const otro of [huellaServidor('X', 'C:\\p\\Y', s), huellaServidor('X', 'C:\\p\\X', { ...s, argumentos: ['b'] }), huellaServidor('X', 'C:\\p\\X', { ...s, puerto: 5400 }), huellaServidor('X', 'C:\\p\\X', { ...s, programa: 'C:\\b.exe' })]) {
+  assert.equal(h, hs('C:\\p\\X', { ...s }));
+  for (const otro of [hs('C:\\p\\Y', s), hs('C:\\p\\X', { ...s, argumentos: ['b'] }), hs('C:\\p\\X', { ...s, puerto: 5400 }), hs('C:\\p\\X', { ...s, programa: 'C:\\b.exe' })]) {
     assert.notEqual(otro, h);
   }
 });
 
-test('crearServidores y crearConfirmados: archivos protegidos, relectura y huellas persistentes', (t) => {
+test('AC-039 / M-1: la huella lleva clave; el SHA-256 sin clave (recalculable a mano) no coincide', () => {
+  const s = { programa: EXE, argumentos: ['a'], puerto: 5399 };
+  const h = huellaServidor(CLAVE, 'X', 'C:\\p\\X', s);
+  assert.notEqual(h, huellaServidor(Buffer.alloc(32, 4), 'X', 'C:\\p\\X', s));
+  const sinClave = createHash('sha256').update(JSON.stringify(['X', 'C:\\p\\X', s.programa, s.argumentos, s.puerto]), 'utf8').digest('hex');
+  assert.notEqual(h, sinClave);
+});
+
+test('crearServidores: sin archivo no crea nada; relee al cambiar', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'moiras-srv-')); t.after(() => rmSync(dir, { recursive: true, force: true }));
   const avisos = [];
   const srv = crearServidores({ ruta: join(dir, 'servidores.json'), puertoCloto: 5330, avisar: (m) => avisos.push(m) });
@@ -100,18 +112,12 @@ test('crearServidores y crearConfirmados: archivos protegidos, relectura y huell
   assert.equal(existsSync(join(dir, 'servidores.json')), false);
   writeFileSync(join(dir, 'servidores.json'), JSON.stringify({ version: 1, servidores: { A: { programa: EXE, argumentos: [], puerto: 5399 } } }));
   assert.deepEqual(Object.keys(srv.lista()), ['A']);
-  const protegidos = [];
-  const c = crearConfirmados({ ruta: join(dir, 'confirmados.json'), proteger: (r) => protegidos.push(r) });
-  assert.equal(c.tiene('f'.repeat(64)), false);
-  c.agregar('f'.repeat(64));
-  assert.equal(crearConfirmados({ ruta: join(dir, 'confirmados.json'), proteger: () => true }).tiene('f'.repeat(64)), true);
-  assert.deepEqual(protegidos, [join(dir, 'confirmados.json')]);
 });
 
 // Ejecutor con dobles: lanzador, puertos, ventana de la PC y túnel.
 function armar(t, { servidores = {}, programas, puertoAbierto = new Set(), ventana = 'permitir' } = {}) {
   const { raiz } = raizDePrueba(t);
-  const lanzados = []; const ventanas = []; const tuneles = []; const registro = []; const salidas = [];
+  const lanzados = []; const ventanas = []; const tuneles = []; const quitados = []; const registro = []; const salidas = [];
   const huellas = new Set();
   let resolverVentana;
   let reloj = 1_000_000;
@@ -119,17 +125,18 @@ function armar(t, { servidores = {}, programas, puertoAbierto = new Set(), venta
     raiz,
     servidores: () => servidores,
     confirmados: { tiene: (h) => huellas.has(h), agregar: (h) => huellas.add(h) },
+    huellaDe: (id, carpeta, s) => huellaServidor(CLAVE, id, carpeta, s),
     programas: programas ?? { wt: 'C:\\L\\WindowsApps\\wt.exe', claude: 'C:\\U\\claude.exe', vscode: 'C:\\L\\Code.exe' },
     lanzar: async (exe, args) => { lanzados.push({ exe, args }); return { ok: true }; },
     lanzarServidor: async (exe, args, op) => { lanzados.push({ exe, args, cwd: op.cwd, servidor: true }); return { ok: true, alSalir: (cb) => salidas.push(cb) }; },
     puertoAbierto: async (p) => puertoAbierto.has(p),
     abrirVentana: (datos) => { ventanas.push(datos); return { termino: ventana === 'manual' ? new Promise((r) => { resolverVentana = r; }) : Promise.resolve(ventana) }; },
-    tunel: { asegurar: (p) => tuneles.push(p) },
+    tunel: { asegurar: (p) => tuneles.push(p), quitar: (p) => quitados.push(p) },
     registro: { anotar: (x) => registro.push(x) },
     ahora: () => reloj,
     plazoArranqueMs: 30_000, sondeoMs: 1
   });
-  return { d, raiz, lanzados, ventanas, tuneles, registro, huellas, puertoAbierto, salidas, avanzar: (ms) => { reloj += ms; }, resolverVentana: (v) => resolverVentana(v) };
+  return { d, raiz, lanzados, ventanas, tuneles, quitados, registro, huellas, puertoAbierto, salidas, avanzar: (ms) => { reloj += ms; }, resolverVentana: (v) => resolverVentana(v) };
 }
 const espera = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 
@@ -217,6 +224,32 @@ test('AC-021 / BR-008: con el puerto ya respondiendo no se lanza otro proceso; q
   assert.equal(x.lanzados.length, 0);
   assert.deepEqual(x.tuneles, [5399]);
   assert.deepEqual((await x.d.lista()).find((p) => p.id === 'Beta').servidor, { estado: 'listo', puerto: 5399 });
+});
+
+test('AC-040 / B-1: si el servidor listo se apaga, la lista quita su túnel; si vuelve, se pone de nuevo', async (t) => {
+  const x = armar(t, { servidores: { Beta: SRV } });
+  await x.d.ejecutar('Beta', 'servidor', {}, 'd1'); await espera();
+  x.puertoAbierto.add(5399);
+  await x.d.lista();
+  assert.deepEqual(x.tuneles, [5399]);
+  x.puertoAbierto.delete(5399);
+  assert.equal((await x.d.lista()).find((p) => p.id === 'Beta').servidor.estado, 'apagado');
+  assert.deepEqual(x.quitados, [5399]);
+  await x.d.lista();
+  assert.deepEqual(x.quitados, [5399], 'se quita una sola vez');
+  x.puertoAbierto.add(5399);
+  await x.d.lista();
+  assert.deepEqual(x.tuneles, [5399, 5399]);
+});
+
+test('sin huellaDe configurada ningún servidor queda confirmado (falla cerrada)', async (t) => {
+  const { raiz } = raizDePrueba(t);
+  const d = crearDesarrollos({
+    raiz, servidores: () => ({ Beta: SRV }), confirmados: { tiene: () => true, agregar() {} }, programas: {},
+    lanzar: async () => ({ ok: true }), lanzarServidor: async () => ({ ok: true }), puertoAbierto: async () => false,
+    abrirVentana: () => ({ termino: Promise.resolve('cancelar') }), tunel: { asegurar() {}, quitar() {} }, registro: { anotar() {} }
+  });
+  assert.equal((await d.lista()).find((p) => p.id === 'Beta').servidor.estado, 'sin-confirmar');
 });
 
 test('servidor confirmado y apagado: se lanza en la carpeta, «arrancando», y pasa a «listo» al abrir el puerto', async (t) => {

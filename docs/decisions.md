@@ -75,6 +75,21 @@
 - El icono se extrae en Cloto con Node, leyendo los recursos del `.exe` (o un `.ico`/`.png` del campo `logo`); no se ejecuta nada ni se usa PowerShell. Descartado: logos de marca empaquetados en el APK (no sirven para atajos que el Señor agregue) y la API de la shell de Windows vía `Add-Type` (compila C# en cada arranque, depende de PowerShell).
 - Para alias de WindowsApps (`wt.exe`) el logo es el del programa lanzado (último argumento `.exe`); Ollama usa `app.ico` porque su `.exe` no trae icono (migración `panel-2`, una sola vez).
 
+## D-009 — Diez widgets inspirados en PhoneBox y logo de la APK (2026-12-09, pedido del Señor)
+- Se construyen 10 widgets tomados del catálogo de PhoneBox y adaptados (contrato `docs/architecture/widgets-v1.md`, FR-011..020). Quedan fuera las integraciones descartadas en E0 (OBS, Home Assistant, MQTT, Steam, Discord, impresoras 3D).
+- Se construyen en cuatro tandas (paso 10a..10d) con la misma Definition of Done que los pasos 1–8; cada tanda la aprueba el Señor en un teléfono.
+- El teléfono sigue sin red propia: todo dato externo (clima, GitHub) lo pide Cloto y el teléfono solo lee por la API firmada.
+- Logo de la APK: concepto **B «huso y tijera»** elegido por el Señor (huso de Cloto con hilo de oro, tijera de Átropos). Ícono adaptativo con capa monocroma (`res/drawable/ic_launcher_foreground.xml`).
+- Equipo nuevo: moto g24 (`ZT322SDJS9`, Android 14) emparejado y aprobado por el Señor; la franja de la cámara en horizontal se pinta con el fondo de la app.
+
+## D-010 — Integridad de lo que se ejecuta: cierre de M-1 y B-1 (2026-12-09, aprobado por el Señor: «sí, avanzá con todo incluido B-1»)
+- Contrato `docs/architecture/integridad-v1.md`; amenaza nueva T-26.
+- Atajos `programa`/`url` se confirman en la PC (VEN-003) antes del primer uso y tras cualquier cambio (programa, argumentos, url o logo). Teclas y micrófono no: salen de una tabla fija del código.
+- Huellas HMAC-SHA256 con una clave propia cifrada con DPAPI (`clave-integridad.bin`); las huellas v1 de servidores (SHA-256 sin clave) se descartan y se vuelven a pedir.
+- B-1: el túnel `adb reverse` de un servidor se quita cuando se lo ve apagado.
+- Regla `deny` global de Claude Code sobre `%LOCALAPPDATA%\LasMoiras\**` (anotada en el inventario).
+- Condición para la tanda 10a de widgets (D-009).
+
 ## Supuestos (no críticos, a confirmar)
 - S-001: el panel corre en la PC Windows 11 del Señor, que está prendida mientras trabaja.
 - S-002: ~~el teléfono queda fijo y enchufado~~ → confirmado por el Señor (2026-12-07).

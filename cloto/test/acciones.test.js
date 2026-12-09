@@ -1,15 +1,18 @@
 // Ejecutor de acciones (FR-007, T-06, AC-016/017, SEC-11..13; acciones-v1 §2-3, §6). Lanzador y ayudante falsos.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { crearAcciones } from '../src/acciones/acciones.js';
+import { crearAcciones, partesAccion } from '../src/acciones/acciones.js';
 import { validarCatalogo, CATALOGO_INICIAL } from '../src/acciones/catalogo.js';
 
 const EXE = process.execPath;
 const EXPLORER = 'C:\\Windows\\explorer.exe';
 
-function armar({ acciones, lanzarFalla = null, ayudanteResp, micSilenciado = false } = {}) {
+function armar({ acciones, lanzarFalla = null, ayudanteResp, micSilenciado = false, todasConfirmadas = true, respuestaVentana = 'permitir' } = {}) {
   let t = 1_000_000;
-  const lanzados = []; const ordenes = []; const registro = [];
+  const lanzados = []; const ordenes = []; const registro = []; const ventanas = [];
+  // Confirmación en la PC (integridad-v1 §3-4): huella falsa = contenido serializado; la real es un HMAC
+  const confirmadas = new Set();
+  const huellaDe = (a) => JSON.stringify([a.id, a.tipo, a.programa ?? a.url, a.argumentos ?? [], a.logo ?? null]);
   const cat = acciones ?? validarCatalogo({
     version: 1,
     acciones: [
@@ -33,10 +36,16 @@ function armar({ acciones, lanzarFalla = null, ayudanteResp, micSilenciado = fal
     },
     registro: { anotar: (x) => registro.push(x) },
     ahora: () => t,
-    explorer: EXPLORER
+    explorer: EXPLORER,
+    confirmacion: {
+      huellaDe,
+      confirmados: { tiene: (h) => todasConfirmadas || confirmadas.has(h), agregar: (h) => confirmadas.add(h) },
+      abrirVentana: (datos) => { ventanas.push(datos); return { termino: Promise.resolve(respuestaVentana) }; }
+    }
   });
-  return { a, lanzados, ordenes, registro, avanzar: (ms) => { t += ms; } };
+  return { a, lanzados, ordenes, registro, ventanas, confirmadas, huellaDe, avanzar: (ms) => { t += ms; } };
 }
+const pausa = () => new Promise((r) => setImmediate(r));
 
 test('lista para /estado: campos públicos en orden; el mic lleva «activo»; nunca programa, url ni argumentos', () => {
   const { a } = armar({ micSilenciado: true });
@@ -167,4 +176,69 @@ test('catálogo vacío: todo id es desconocido', async () => {
   const { a } = armar({ acciones: [] });
   assert.deepEqual(a.lista(), []);
   assert.equal((await a.ejecutar('media.play', {}, 'd1')).status, 404);
+});
+
+// M-1 (integridad-v1 §3-4, AC-038)
+test('AC-038: programa sin confirmar → «confirmar-en-pc», ventana con el comando completo, nada ejecutado', async () => {
+  const { a, lanzados, ventanas, registro } = armar({ todasConfirmadas: false, respuestaVentana: 'cancelar' });
+  const r = await a.ejecutar('node', {}, 'd1');
+  assert.deepEqual(r, { status: 200, cuerpo: { resultado: 'confirmar-en-pc' } });
+  assert.equal(lanzados.length, 0);
+  assert.deepEqual(ventanas, [{ etiqueta: 'Node', tipo: 'programa', programa: EXE, argumentos: ['--version'], url: null, logo: null }]);
+  assert.equal(registro.at(-1).resultado, 'confirmar-en-pc');
+  await pausa();
+  assert.equal((await a.ejecutar('node', {}, 'd1')).cuerpo.resultado, 'confirmar-en-pc', 'cancelar no confirma');
+});
+
+test('AC-038: «Permitir» solo guarda la huella; el toque siguiente ejecuta', async () => {
+  const { a, lanzados, confirmadas, registro } = armar({ todasConfirmadas: false });
+  await a.ejecutar('web', {}, 'd1');
+  await pausa();
+  assert.equal(lanzados.length, 0);
+  assert.equal(confirmadas.size, 1);
+  assert.ok(registro.some((x) => x.resultado === 'confirmado-en-pc'));
+  assert.equal((await a.ejecutar('web', {}, 'd1')).cuerpo.resultado, 'hecho');
+  assert.equal(lanzados.length, 1);
+});
+
+test('una sola ventana por acción mientras está abierta', async () => {
+  const { a, ventanas } = armar({ todasConfirmadas: false });
+  await Promise.all([a.ejecutar('node', {}, 'd1'), a.ejecutar('node', {}, 'd1')]);
+  assert.equal(ventanas.length, 1);
+});
+
+test('teclas y micrófono no piden confirmación (tabla fija del código)', async () => {
+  const { a, ventanas, ordenes } = armar({ todasConfirmadas: false });
+  assert.equal((await a.ejecutar('media.play', {}, 'd1')).cuerpo.resultado, 'hecho');
+  assert.equal((await a.ejecutar('mic', {}, 'd1')).cuerpo.resultado, 'hecho');
+  assert.equal(ventanas.length, 0);
+  assert.equal(ordenes.length, 2);
+});
+
+test('la confirmación en la PC va antes del doble toque de riesgo alto', async () => {
+  const { a, ventanas, lanzados } = armar({
+    todasConfirmadas: false, respuestaVentana: 'cancelar',
+    acciones: validarCatalogo({ version: 1, acciones: [{ id: 'peligro', etiqueta: 'P', icono: 'i-app', tipo: 'programa', programa: EXE, argumentos: [], riesgo: 'alto' }] }).acciones
+  });
+  assert.equal((await a.ejecutar('peligro', {}, 'd1')).cuerpo.resultado, 'confirmar-en-pc');
+  assert.equal(ventanas.length, 1);
+  assert.equal(lanzados.length, 0);
+});
+
+test('lista: «confirmada: false» solo en programa/url sin confirmar', () => {
+  const { a } = armar({ todasConfirmadas: false });
+  const l = a.lista();
+  assert.equal(l.find((x) => x.id === 'node').confirmada, false);
+  assert.equal(l.find((x) => x.id === 'web').confirmada, false);
+  assert.ok(!('confirmada' in l.find((x) => x.id === 'media.play')));
+  assert.ok(!('confirmada' in armar().a.lista().find((x) => x.id === 'node')));
+});
+
+test('partesAccion: programa, argumentos y logo entran en la huella; url para url; nada para teclas', () => {
+  const base = { id: 'x', tipo: 'programa', programa: EXE, argumentos: [] };
+  assert.deepEqual(partesAccion(base), ['accion', 'x', 'programa', EXE, [], null]);
+  assert.deepEqual(partesAccion({ ...base, argumentos: ['-e'], logo: 'C:\\v.exe' }), ['accion', 'x', 'programa', EXE, ['-e'], 'C:\\v.exe']);
+  assert.deepEqual(partesAccion({ id: 'w', tipo: 'url', url: 'https://a.com' }), ['accion', 'w', 'url', 'https://a.com']);
+  assert.equal(partesAccion({ id: 'm', tipo: 'tecla', tecla: 'media.play' }), null);
+  assert.equal(partesAccion({ id: 'm', tipo: 'audio', audio: 'mic.alternar' }), null);
 });

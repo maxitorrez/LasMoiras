@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo B (D-009): huso de Cloto con el hilo de oro y la tijera de Átropos que lo corta.
+     Lienzo adaptativo 108×108; todo dentro de la zona segura (círculo de radio 33 centrado en 54,54). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Varilla del huso -->
+    <path
+        android:pathData="M42,25 L42,84"
+        android:strokeColor="#E8DCC4"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round" />
+
+    <!-- Copo de hilo de oro enrollado -->
+    <path
+        android:pathData="M42,33 C53,41 53,60 42,69 C31,60 31,41 42,33 Z"
+        android:fillColor="#C9A227" />
+    <!-- Vueltas del hilo sobre el copo -->
+    <path
+        android:pathData="M36,45 L48,41 M35,52 L49,48 M36,59 L48,55"
+        android:strokeColor="#8E7319"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round" />
+
+    <!-- Tortera (contrapeso) -->
+    <path
+        android:pathData="M30,75 C30,71 54,71 54,75 C54,79 30,79 30,75 Z"
+        android:fillColor="#9A7650" />
+
+    <!-- Hilo que sale del copo hacia la tijera -->
+    <path
+        android:pathData="M45,36 C55,33 63,39 72,43"
+        android:strokeColor="#C9A227"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round" />
+    <!-- Cabo cortado -->
+    <path
+        android:pathData="M81,46 L85,48"
+        android:strokeColor="#C9A227"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round" />
+
+    <!-- Tijera de Átropos: hojas abiertas sobre el hilo, ojos abajo -->
+    <path
+        android:pathData="M77,53 L71,38 M77,53 L83,38 M77,53 L73,60 M77,53 L81,60"
+        android:strokeColor="#E8DCC4"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M69.5,63.5 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 M77.5,63.5 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0"
+        android:strokeColor="#E8DCC4"
+        android:strokeWidth="2.2" />
+</vector>

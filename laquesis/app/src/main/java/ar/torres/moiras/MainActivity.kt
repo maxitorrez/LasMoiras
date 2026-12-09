@@ -34,6 +34,8 @@ class MainActivity : Activity() {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
+        // La franja de la cámara que Android deja libre (g24: 77 px a la izquierda) se pinta con el fondo de la app
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF1B1714.toInt()))
         contenedor = FrameLayout(this).apply { setBackgroundColor(0xFF1B1714.toInt()) }
         setContentView(contenedor)
         // Android 13+: el aviso de permisos necesita el permiso de notificaciones (se pide una vez)

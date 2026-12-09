@@ -4,6 +4,7 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { huellaServidor } from '../src/desarrollos/servidores.js';
+import { crearClave } from '../src/integridad/integridad.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
@@ -46,7 +47,9 @@ mkdirSync(join(raizDes, 'HumoProyecto', 'resumen'), { recursive: true });
 writeFileSync(join(raizDes, 'HumoProyecto', 'resumen', 'RESUMEN.md'), 'Actualizado: 2026-12-08 · Estado: humo\n');
 const srvHumo = { programa: process.execPath, argumentos: ['-e', `require('net').createServer().listen(${PUERTO_SRV}, '127.0.0.1'); setTimeout(() => process.exit(0), 8000)`], puerto: PUERTO_SRV };
 writeFileSync(join(datos, 'servidores.json'), JSON.stringify({ version: 1, servidores: { HumoProyecto: srvHumo } }));
-writeFileSync(join(datos, 'servidores-confirmados.json'), JSON.stringify({ version: 1, huellas: [huellaServidor('HumoProyecto', realpathSync(join(raizDes, 'HumoProyecto')), srvHumo)] }));
+// M-1: la clave real (DPAPI) se crea aquí; Cloto la descifra al arrancar y debe reconocer esta huella HMAC
+const claveHumo = crearClave({ ruta: join(datos, 'clave-integridad.bin') });
+writeFileSync(join(datos, 'servidores-confirmados.json'), JSON.stringify({ version: 2, huellas: [huellaServidor(claveHumo, 'HumoProyecto', realpathSync(join(raizDes, 'HumoProyecto')), srvHumo)] }));
 
 const hijo = spawn(process.execPath, ['src/main.js'], {
   cwd: new URL('..', import.meta.url),
@@ -151,6 +154,9 @@ try {
   anotar('los logos son PNG en data URI', Object.values(logos).every((u) => /^data:image\/png;base64,iVBORw0KGgo/.test(u)), true);
   anotar('Claude Code y PowerShell no comparten logo', !logos.claude || !logos.powershell || logos.claude !== logos.powershell, true);
   anotar('acciones.json creado en la carpeta de datos', existsSync(join(datos, 'acciones.json')), true);
+  // M-1: sin confirmar en la PC, programa y url llegan marcados; teclas no
+  anotar('M-1: web y atajos sin confirmar llevan confirmada:false', conPanel.acciones.filter((a) => a.tipo === 'programa' || a.tipo === 'url').every((a) => a.confirmada === false), true);
+  anotar('M-1: las teclas no piden confirmación', conPanel.acciones.filter((a) => a.tipo === 'tecla').some((a) => 'confirmada' in a), false);
   anotar('acción inexistente → 404', (await accionFirmada('no-existe')).status, 404);
   anotar('acción con id inyectado → 404', (await accionFirmada('web%3Bcalc')).status, 404);
   anotar('acción con args en el cuerpo → 400', (await accionFirmada('web', '{"args":["file:///c:/"]}')).status, 400);

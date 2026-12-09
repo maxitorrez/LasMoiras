@@ -91,6 +91,11 @@ function marcarMic(b, a) {
   b.classList.toggle('activa', on); b.setAttribute('aria-pressed', String(on));
   b.lastChild.textContent = on ? 'Mic silenciado' : a.etiqueta;
 }
+// Marca discreta: el atajo es nuevo o cambió y el primer toque pide confirmarlo en la PC (integridad-v1 §4)
+function marcarSinConfirmar(b, a) {
+  if (!a.sinConfirmar) return;
+  b.classList.add('sin-confirmar'); b.title = 'Nuevo o cambiado: se confirma en la PC';
+}
 function fallaBoton(b, texto) {
   b.classList.add('error'); avisar('No se pudo: ' + texto);
   setTimeout(() => b.classList.remove('error'), 2000);
@@ -120,6 +125,10 @@ async function tocarAccion(a, b) {
     b.classList.add('confirmar'); b.lastChild.textContent = 'Tocá de nuevo';
     return;
   }
+  if (r.status === 200 && d.resultado === 'confirmar-en-pc') {   // M-1: atajo nuevo o cambiado (integridad-v1 §4)
+    Moiras.vibrar(15);
+    return avisar('Confirmá «' + a.etiqueta + '» en la PC y tocalo de nuevo');
+  }
   if (r.status === 200 && d.resultado === 'fallo') return fallaBoton(b, d.detalle || 'la acción falló');
   if (r.status === 409) return fallaBoton(b, 'la confirmación venció; tocá de nuevo');
   if (r.status === 429) return fallaBoton(b, 'demasiados toques seguidos');
@@ -129,7 +138,7 @@ async function tocarAccion(a, b) {
 let firmaAcciones = '';
 function ponerAcciones(lista, panel) {
   const limpias = lista.filter((a) => a && typeof a.id === 'string' && typeof a.etiqueta === 'string')
-    .map((a) => ({ id: a.id, etiqueta: a.etiqueta, icono: ICONOS.has(a.icono) ? a.icono : 'i-code', tipo: a.tipo, riesgo: a.riesgo, activo: a.activo, grupo: a.grupo === 'panel' ? 'panel' : 'botonera' }));
+    .map((a) => ({ id: a.id, etiqueta: a.etiqueta, icono: ICONOS.has(a.icono) ? a.icono : 'i-code', tipo: a.tipo, riesgo: a.riesgo, activo: a.activo, grupo: a.grupo === 'panel' ? 'panel' : 'botonera', sinConfirmar: a.confirmada === false }));
   const visibles = Array.isArray(panel) ? panel.filter((x) => typeof x === 'string') : null;
   const firma = JSON.stringify([limpias, visibles]);
   if (firma === firmaAcciones) return;   // sin cambios: no se rearman los botones (perderían el «Tocá de nuevo»)
@@ -180,6 +189,7 @@ function pintarPanel() {
     // Con logo, el nombre queda para lectores de pantalla y para «Tocá de nuevo» (finConfirmar usa lastChild).
     if (logo) { b.setAttribute('aria-label', a.etiqueta); b.append(logo, el('span', 'atajo-nombre', a.etiqueta)); }
     else b.append(icono(a.icono), el('span', null, a.etiqueta));
+    marcarSinConfirmar(b, a);
     b.addEventListener('click', () => (REAL ? tocarAccion(a, b) : avisar(a.etiqueta + ': hecho')));
     c.append(b);
   });
@@ -229,6 +239,7 @@ function acciones() {
     const b = el('button', 'accion'); b.append(icono(a.icono), el('span', null, a.etiqueta));
     if (REAL) {
       if (esMic(a)) marcarMic(b, a);
+      marcarSinConfirmar(b, a);
       b.addEventListener('click', () => tocarAccion(a, b));
       c.append(b); return;
     }

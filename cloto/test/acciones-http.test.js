@@ -39,7 +39,9 @@ async function levantar(t, { arranque } = {}) {
     lanzar: async (exe, args) => { lanzados.push({ exe, args }); return { ok: true }; },
     ayudante: { orden: async (o) => { ordenes.push(o); return o === 'mic alternar' ? { ok: true, silenciado: true } : { ok: true }; }, micSilenciado: () => false },
     registro: { anotar: (x) => registro.push(x) },
-    explorer: 'C:\\Windows\\explorer.exe'
+    explorer: 'C:\\Windows\\explorer.exe',
+    // Todo confirmado en la PC: estas pruebas miran la red (la confirmación M-1 se prueba en acciones.test.js)
+    confirmacion: { huellaDe: (a) => a.id, confirmados: { tiene: () => true, agregar() {} }, abrirVentana: () => ({ termino: Promise.resolve('cancelar') }) }
   });
   const atropos = crearAtropos({ registro: { anotar() {} } });
   const srv = crearServidor({

@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { puertoAbierto, lanzarServidor, argumentosVentanaServidor, crearTuneles } from '../src/desarrollos/pc.js';
+import { puertoAbierto, lanzarServidor, argumentosVentanaServidor, argumentosVentanaAccion, crearTuneles } from '../src/desarrollos/pc.js';
+const PS1_ACCION = fileURLToPath(new URL('../src/acciones/dialogo-accion.ps1', import.meta.url));
 
 const PS1 = fileURLToPath(new URL('../src/desarrollos/dialogo-servidor.ps1', import.meta.url));
 
@@ -53,6 +54,33 @@ test('VEN-002: powershell sin shell, script fijo y datos solo por entorno (el co
   assert.deepEqual(JSON.parse(a.opciones.env.MOIRAS_COMANDO), ['C:\\n\\node.exe', 'server.js', malo]);
 });
 
+test('VEN-003 (M-1): ventana de atajos con script fijo y datos solo por entorno; programa o url', () => {
+  const malo = "x'; Remove-Item C:\\ -Recurse #";
+  const a = argumentosVentanaAccion({ etiqueta: 'VS Code', tipo: 'programa', programa: 'C:\\c\\Code.exe', argumentos: [malo], url: null, logo: 'C:\\c\\Code.exe', plazoS: 120 });
+  assert.equal(a.comando, 'powershell.exe');
+  assert.equal(a.opciones.shell, false);
+  assert.match(a.argumentos[a.argumentos.indexOf('-File') + 1], /dialogo-accion\.ps1$/);
+  assert.ok(!a.argumentos.some((x) => x.includes('Remove-Item') || x.includes('Code')));
+  assert.equal(a.opciones.env.MOIRAS_ETIQUETA, 'VS Code');
+  assert.equal(a.opciones.env.MOIRAS_TIPO, 'programa');
+  assert.equal(a.opciones.env.MOIRAS_LOGO, 'C:\\c\\Code.exe');
+  assert.deepEqual(JSON.parse(a.opciones.env.MOIRAS_COMANDO), ['C:\\c\\Code.exe', malo]);
+  const u = argumentosVentanaAccion({ etiqueta: 'Web', tipo: 'url', programa: null, argumentos: [], url: 'https://a.com/x', logo: null });
+  assert.deepEqual(JSON.parse(u.opciones.env.MOIRAS_COMANDO), ['https://a.com/x']);
+  assert.equal(u.opciones.env.MOIRAS_LOGO, '');
+});
+
+test('VEN-003 script: BOM, Cancelar por omisión, no ejecuta nada; parsea en PowerShell', { skip: process.platform !== 'win32', timeout: 30000 }, () => {
+  const bytes = readFileSync(PS1_ACCION);
+  assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+  const s = bytes.toString('utf8');
+  assert.match(s, /AcceptButton = \$cancelar/); assert.match(s, /CancelButton = \$cancelar/);
+  assert.match(s, /UseMnemonic = \$false/);
+  assert.ok(!/Invoke-Expression|iex |Start-Process/.test(s), 'la ventana no ejecuta nada');
+  const p = spawnSync('powershell.exe', ['-NoProfile', '-Command', `$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('${PS1_ACCION}', [ref]$null, [ref]$e); $e.Count`], { encoding: 'utf8' });
+  assert.equal(p.stdout.trim(), '0', p.stderr);
+});
+
 test('VEN-002 script: BOM, «Permitir» y «Cancelar», Cancelar por omisión (Enter y Esc), imprime permitir/cancelar/vencido; parsea en PowerShell', { skip: process.platform !== 'win32', timeout: 30000 }, () => {
   const bytes = readFileSync(PS1);
   assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
@@ -73,4 +101,16 @@ test('crearTuneles: un vigía por puerto, una sola vez; cerrar quita todos', () 
   assert.deepEqual(creados, [5399, 5400]);
   tun.cerrar();
   assert.deepEqual(cerrados, [5399, 5400]);
+});
+
+test('crearTuneles.quitar (B-1): cierra el vigía de ese puerto y permite volver a ponerlo', () => {
+  const creados = []; const cerrados = [];
+  const tun = crearTuneles({ crearVigia: (puerto) => { creados.push(puerto); return { iniciar() {}, cerrar() { cerrados.push(puerto); } }; } });
+  tun.asegurar(5399); tun.asegurar(5400);
+  tun.quitar(5399); tun.quitar(5399); tun.quitar(6000);
+  assert.deepEqual(cerrados, [5399]);
+  tun.asegurar(5399);
+  assert.deepEqual(creados, [5399, 5400, 5399]);
+  tun.cerrar();
+  assert.deepEqual(cerrados, [5399, 5400, 5399]);
 });

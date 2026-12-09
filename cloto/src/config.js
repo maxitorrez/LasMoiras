@@ -12,6 +12,9 @@ export const RUTA_PANEL = join(DATOS, 'panel.json');
 export const RAIZ_DESARROLLOS = process.env.LASMOIRAS_DESARROLLOS || 'P:\\Desarrollos';
 export const RUTA_SERVIDORES = join(DATOS, 'servidores.json');
 export const RUTA_CONFIRMADOS = join(DATOS, 'servidores-confirmados.json');
+// Integridad (integridad-v1, M-1): clave cifrada con DPAPI y huellas de atajos confirmados en la PC
+export const RUTA_CLAVE = join(DATOS, 'clave-integridad.bin');
+export const RUTA_ACCIONES_CONFIRMADAS = join(DATOS, 'acciones-confirmadas.json');
 export const CARPETA_LOGS_SERVIDORES = join(DATOS, 'servidores');
 export const EXPLORER = join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe');
 

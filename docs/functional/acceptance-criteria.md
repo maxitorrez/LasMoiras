@@ -28,3 +28,11 @@
 **AC-026 (US-010)** Given un pedido de guardar el panel con un id no registrado o con una ruta, When llega a Cloto, Then se rechaza entero y el panel no cambia.
 
 **AC-027 (US-010)** Given un atajo cuyo programa (o su `logo`) trae icono, When se abre la pestaña Panel, Then el atajo muestra el logo a color del programa en lugar del nombre (el nombre queda como `aria-label`); sin icono, se ve icono + nombre. El teléfono nunca manda una ruta para pedir logos (panel-v1 §5).
+
+_AC-028..037 (widgets) están en `docs/architecture/widgets-v1.md` y se pasan aquí al construir cada tanda._
+
+**AC-038 (D-010, T-26)** Given un atajo `programa` o `url` nuevo, o con el programa, los argumentos, la url o el logo cambiados en `acciones.json`, When el Señor lo toca en el teléfono, Then Cloto no ejecuta nada, responde «confirmar-en-pc» y abre en la PC la ventana VEN-003 con el comando completo; solo después de «Permitir» y un toque nuevo se ejecuta (integridad-v1 §4).
+
+**AC-039 (D-010, T-26)** Given un `servidores-confirmados.json` con una huella SHA-256 sin clave calculada a mano, When se consulta Desarrollos, Then el servidor sigue «sin-confirmar» (integridad-v1 §3).
+
+**AC-040 (D-010, B-1)** Given un servidor listo con su túnel `adb reverse`, When el servidor se apaga, Then la siguiente consulta de Desarrollos lo muestra «apagado» y quita su túnel (integridad-v1 §5).
