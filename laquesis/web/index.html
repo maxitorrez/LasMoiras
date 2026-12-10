@@ -86,8 +86,11 @@
     <ul class="lista-des" id="lista-des"></ul>
   </section>
 
-  <!-- Tablero (widgets-v1 §2): la 10a trae W9; W4, W7, W8 y W10 llegan en las tandas siguientes -->
+  <!-- Tablero (widgets-v1 §2 y §5c): dos páginas con desplazamiento horizontal.
+       1) Procesos (W4) + Temporizador (W9); 2) Sitios (W7), GitHub (W8) y Pendientes (W10) -->
   <section id="vista-tablero" class="vista tablero" aria-label="Tablero" hidden>
+    <div id="tablero-paginas" class="tablero-paginas">
+    <div class="tablero-pagina" id="tablero-p1" aria-label="Página 1: procesos y temporizador">
     <!-- W4 (FR-014): los 5 procesos que más usan; cerrar = doble toque, solo los que la PC marca cerrables -->
     <section class="procesos" aria-labelledby="procesos-titulo">
       <header class="procesos-cabeza">
@@ -132,6 +135,32 @@
         <button id="temp-cancelar" class="temp-boton" disabled>Cancelar</button>
       </div>
     </section>
+    </div>
+    <div class="tablero-pagina tablero-p2" id="tablero-p2" aria-label="Página 2: sitios, GitHub y pendientes">
+      <!-- W7 (FR-017): servidores de Desarrollos y sitios publicados -->
+      <section class="tarjeta" aria-labelledby="sitios-titulo">
+        <h2 id="sitios-titulo">Sitios</h2>
+        <ul id="sitios-lista" class="tarjeta-lista"></ul>
+        <p id="sitios-vacio" class="procesos-vacio">sin datos de sitios</p>
+      </section>
+      <!-- W8 (FR-018): último commit, sin subir y último CI -->
+      <section class="tarjeta" aria-labelledby="github-titulo">
+        <h2 id="github-titulo">GitHub</h2>
+        <ul id="github-lista" class="tarjeta-lista"></ul>
+        <p id="github-vacio" class="procesos-vacio">sin datos de GitHub</p>
+      </section>
+      <!-- W10 (FR-020): casillas sin marcar de cada RESUMEN en curso -->
+      <section class="tarjeta" aria-labelledby="pendientes-titulo">
+        <h2 id="pendientes-titulo">Pendientes</h2>
+        <div id="pendientes-lista" class="tarjeta-lista"></div>
+        <p id="pendientes-vacio" class="procesos-vacio">sin pendientes</p>
+      </section>
+    </div>
+    </div>
+    <div class="tablero-marcas" role="group" aria-label="Páginas del tablero">
+      <button class="tablero-marca" data-pagina="0" aria-label="Página 1: procesos y temporizador" aria-current="true"></button>
+      <button class="tablero-marca" data-pagina="1" aria-label="Página 2: sitios, GitHub y pendientes" aria-current="false"></button>
+    </div>
   </section>
 
   <section id="vista-emparejar" class="vista emparejar" aria-label="Emparejar" hidden>

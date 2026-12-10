@@ -19,7 +19,10 @@ import { crearPanel } from './acciones/panel.js';
 import { crearLogos } from './acciones/logos.js';
 import { crearCatalogo, atajosPanel } from './acciones/catalogo.js';
 import { join } from 'node:path';
-import { crearDesarrollos } from './desarrollos/desarrollos.js';
+import { crearDesarrollos, listarDesarrollos } from './desarrollos/desarrollos.js';
+import { crearSitios, leerSitios } from './widgets/sitios.js';
+import { crearGithub } from './widgets/github.js';
+import { crearPendientes } from './widgets/pendientes.js';
 import { crearServidores, huellaServidor } from './desarrollos/servidores.js';
 import { puertoAbierto, lanzarServidor, abrirVentanaServidor, abrirVentanaAccion, crearTuneles } from './desarrollos/pc.js';
 import { crearAyudante, lanzarDesprendido } from './acciones/ayudante.js';
@@ -115,9 +118,18 @@ const tuneles = crearTuneles({
     avisar: (m) => registro.anotar({ tipo: 'adb', detalle: `${m} (servidor ${puerto})`, resultado: 'info' })
   })
 });
+const servidoresCfg = crearServidores({ ruta: RUTA_SERVIDORES, puertoCloto: PUERTO, avisar: avisoDes });
+// Tanda 10d (widgets-v1 §5c): sitios y pendientes cada 30 s, GitHub cada 5 min; solo con teléfono activo
+const conTelefono = () => Date.now() - ultimoContacto < 60_000;
+const enCurso = () => listarDesarrollos(RAIZ_DESARROLLOS);
+const sitios = crearSitios({ servidores: servidoresCfg.lista, web: () => (process.env.LASMOIRAS_SIN_INTERNET === '1' ? [] : leerSitios(RUTA_WIDGETS)), puertoAbierto, activo: conTelefono });
+const github = crearGithub({ listar: enCurso, activo: conTelefono });
+const pendientes = crearPendientes({ listar: enCurso, activo: conTelefono });
+setInterval(() => { sitios.tick(); github.tick(); pendientes.tick(); }, 5_000).unref();
+widgets.sitios = sitios.dato; widgets.github = github.dato; widgets.pendientes = pendientes.dato;
 const desarrollos = crearDesarrollos({
   raiz: RAIZ_DESARROLLOS,
-  servidores: crearServidores({ ruta: RUTA_SERVIDORES, puertoCloto: PUERTO, avisar: avisoDes }).lista,
+  servidores: servidoresCfg.lista,
   confirmados: crearHuellas({ ruta: RUTA_CONFIRMADOS }),
   huellaDe: (id, carpeta, s) => huellaServidor(clave, id, carpeta, s),
   programas: { wt: atajoClaude?.programa ?? null, claude: atajoClaude?.argumentos.at(-1) ?? null, vscode: instalados.find((a) => a.id === 'vscode')?.programa ?? null },

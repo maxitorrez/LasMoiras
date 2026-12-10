@@ -46,6 +46,10 @@ object ReglasPuente {
         // Procesos (W4): la lista por GET exacto; cerrar solo por pid numérico (el cuerpo se valida abajo)
         if (ruta.startsWith("/api/v1/procesos")) return (metodo == "GET" && (ruta == "/api/v1/procesos" || ruta == "/api/v1/procesos/todos")) ||
             (metodo == "POST" && CERRAR_PROCESO.matches(ruta))
+        // Sitios (W7), GitHub (W8) y pendientes (W10): solo leer, por la ruta exacta
+        if (ruta.startsWith("/api/v1/sitios")) return metodo == "GET" && ruta == "/api/v1/sitios"
+        if (ruta.startsWith("/api/v1/github")) return metodo == "GET" && ruta == "/api/v1/github"
+        if (ruta.startsWith("/api/v1/pendientes")) return metodo == "GET" && ruta == "/api/v1/pendientes"
         // Lo que suena en la PC (W6): solo leer
         if (ruta.startsWith("/api/v1/multimedia")) return metodo == "GET" && ruta == "/api/v1/multimedia"
         // Cuotas de Claude (W1): solo leer, por la ruta exacta

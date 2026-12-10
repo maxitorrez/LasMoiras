@@ -161,6 +161,9 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
         if (widgets && ruta === '/api/v1/clima' && req.method === 'GET') return responder(200, widgets.clima());   // W5
         if (widgets?.cuotas && ruta === '/api/v1/claude/cuotas' && req.method === 'GET') return responder(200, widgets.cuotas());   // W1
         if (widgets?.multimedia && ruta === '/api/v1/multimedia' && req.method === 'GET') return responder(200, widgets.multimedia());   // W6
+        if (widgets?.sitios && ruta === '/api/v1/sitios' && req.method === 'GET') return responder(200, widgets.sitios());   // W7
+        if (widgets?.github && ruta === '/api/v1/github' && req.method === 'GET') return responder(200, widgets.github());   // W8
+        if (widgets?.pendientes && ruta === '/api/v1/pendientes' && req.method === 'GET') return responder(200, widgets.pendientes());   // W10
         if (widgets?.procesos && ruta === '/api/v1/procesos' && req.method === 'GET') return responder(200, widgets.procesos());   // W4
         if (widgets?.procesosTodos && ruta === '/api/v1/procesos/todos' && req.method === 'GET') return responder(200, await widgets.procesosTodos());   // W4 «Ver todos»
         const mCerrar = widgets?.cerrarProceso && req.method === 'POST' ? RUTA_CERRAR.exec(ruta) : null;   // W4 (T-25): doble toque en el módulo

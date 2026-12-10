@@ -131,6 +131,21 @@ test('W4: GET /api/v1/procesos y POST /api/v1/procesos/{pid}/cerrar llegan al m�
   assert.deepEqual(cierres, [['9', {}, 'd1']]);
 });
 
+test('10d: GET firmados de sitios (W7), github (W8) y pendientes (W10); POST o sufijo 404', async (t) => {
+  const { puerto } = await levantar(t, { widgets: {
+    historial: () => [], clima: () => ({}),
+    sitios: () => ({ sitios: [{ nombre: 'S', tipo: 'local', puerto: 3000, estado: 'arriba' }], ts: 1 }),
+    github: () => ({ repos: [], ts: 2 }),
+    pendientes: () => ({ proyectos: [{ id: 'X', pendientes: ['uno'] }], ts: 3 })
+  } });
+  for (const [ruta, ts] of [['/api/v1/sitios', 1], ['/api/v1/github', 2], ['/api/v1/pendientes', 3]]) {
+    const r = await firmado(puerto, { ruta });
+    assert.equal(r.status, 200, ruta); assert.ok(r.firmaOk); assert.equal(r.json.ts, ts);
+    assert.equal((await firmado(puerto, { metodo: 'POST', ruta, cuerpo: '{}' })).status, 404);
+    assert.equal((await firmado(puerto, { ruta: ruta + '/x' })).status, 404);
+  }
+});
+
 test('W4 «Ver todos»: GET /api/v1/procesos/todos firmado → grupos; POST 404', async (t) => {
   const { puerto } = await levantar(t, { widgets: { historial: () => [], clima: () => ({}), procesosTodos: async () => ({ grupos: [{ nombre: 'Notepad', ramMb: 65, cpu: 0, procesos: [] }], ts: 1 }) } });
   const r = await firmado(puerto, { ruta: '/api/v1/procesos/todos' });

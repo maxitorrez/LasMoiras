@@ -21,6 +21,19 @@ const demo = {
     { pid: 4410, nombre: 'Code', cpu: 9.1, ramMb: 980, cerrable: true }, { pid: 8124, nombre: 'chrome', cpu: 18.4, ramMb: 612, cerrable: true },
     { pid: 9930, nombre: 'Obsidian', cpu: 2.7, ramMb: 410, cerrable: true }, { pid: 7712, nombre: 'ollama', cpu: 0.4, ramMb: 360, cerrable: true },
     { pid: 3300, nombre: 'MsMpEng', cpu: 0.9, ramMb: 240, cerrable: false } ], ts: Date.now() },
+  // Tanda 10d: forma real vista en esta PC (2026-12-10)
+  sitios: { sitios: [
+    { nombre: 'StorScrap', tipo: 'local', puerto: 3000, estado: 'caido' }, { nombre: 'Portfolio', tipo: 'local', puerto: 5400, estado: 'arriba' },
+    { nombre: 'LasMoiras', tipo: 'local', puerto: 5399, estado: 'caido' },
+    { nombre: 'Portfolio publicado', tipo: 'web', host: 'maxitorrez.github.io', estado: 'arriba', codigo: 200, ms: 391 } ], ts: Date.now() },
+  github: { repos: [
+    { id: 'Margen360', repo: 'maxitorrez/Margen360', commit: { hash: '15e938d', asunto: 'docs(resumen): push del 1.8 tramo C hecho con el motor Docker en la notebook', fecha: '2026-11-29T19:01:07-03:00' }, sinSubir: 1, ci: { estado: 'ok', flujo: 'CI', fecha: '2026-11-29T22:00:54Z' } },
+    { id: 'Portfolio', repo: 'maxitorrez/maxitorrez.github.io', commit: { hash: 'de31012', asunto: 'Experiencia: Shalion Data Service', fecha: '2026-11-26T17:53:48-03:00' }, sinSubir: 0, ci: { estado: 'fallo', flujo: 'pages-build-deployment', fecha: '2026-11-26T20:55:42Z' } },
+    { id: 'StorScrap', repo: 'maxitorrez/StorScrap', commit: { hash: 'cf13ac6', asunto: 'Resumen: enlace al repositorio en GitHub', fecha: '2026-11-10T20:56:58-03:00' }, sinSubir: 0, ci: { estado: 'sin-ci' } } ], ts: Date.now() },
+  pendientes: { proyectos: [
+    { id: 'LasMoiras', pendientes: ['Widgets tanda 10d (W7 sitios, W8 GitHub y CI, W10 pendientes)', 'Actualizar la APK del moto e22'] },
+    { id: 'Margen360', pendientes: ['Certificado de homologación de ARCA para el spike 0.4.'] },
+    { id: 'StorScrap', pendientes: ['Regresión CompraGamer / Sodimac (método red)', 'Pago y cuentas'] } ], ts: Date.now() },
   cuotas: { cinco: { usado: 42, reinicia: Date.now() + 2.5 * 3600_000 }, siete: { usado: 18, reinicia: Date.now() + 4 * 86400_000 }, ts: Date.now() },
   sesiones: [
     { id: 's1', proyecto: 'LasMoiras', estado: 'espera', detalle: 'te espera', tiempo: '0:12', subagentes: [
@@ -130,7 +143,76 @@ async function pedirWidgets(conClima) {
   }
   if (!$('#vista-claude').hidden && vueltasWidgets % 15 === 1) await pedirCuotas();   // W1: cada 30 s mientras se mira la pestaña Claude
   if (!$('#vista-tablero').hidden && vueltasWidgets % 3 === 1) await pedirProcesos();   // W4: cada 6 s mientras se mira el Tablero
+  if (!$('#vista-tablero').hidden && vueltasWidgets % 5 === 2) await pedirTablero2();   // W7/W8/W10: cada 10 s (Cloto los junta cada 30 s / 5 min)
 }
+
+// Tanda 10d (widgets-v1 §5c): página 2 del Tablero
+const VIEJO_10D = { sitios: 60_000, github: 10 * 60_000, pendientes: 60_000 };
+async function pedirTablero2() {
+  for (const [clave, ruta] of [['sitios', '/api/v1/sitios'], ['github', '/api/v1/github'], ['pendientes', '/api/v1/pendientes']]) {
+    const r = await Moiras.api('GET', ruta);
+    if (r.status === 200 && r.verificada && r.datos && typeof r.datos === 'object') demo[clave] = r.datos;
+  }
+  pintarTablero2();
+}
+const marcarViejo = (clave) => { const d = demo[clave]; $('#' + clave + '-titulo').classList.toggle('viejo', !!(d && Number.isFinite(d.ts) && Date.now() + desfase - d.ts > VIEJO_10D[clave])); };
+const diaMes = (iso) => { const d = new Date(iso); return Number.isFinite(d.getTime()) ? d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }) : ''; };
+function fila(titulo, marca, datos) {
+  const li = el('li', 'fila'); const t = el('p', 'fila-titulo');
+  if (marca) { const m = el('i', 'marca-estado ' + marca); m.setAttribute('aria-hidden', 'true'); t.append(m); }
+  t.append(el('span', null, titulo)); li.append(t);
+  for (const [texto, cls] of datos) li.append(el('p', 'fila-dato' + (cls ? ' ' + cls : ''), texto));
+  return li;
+}
+function pintarTablero2() {
+  // W7
+  const s = demo.sitios; const ls = $('#sitios-lista'); ls.replaceChildren();
+  const sitios = s && Array.isArray(s.sitios) ? s.sitios.filter((x) => x && typeof x.nombre === 'string') : [];
+  $('#sitios-vacio').hidden = sitios.length > 0;
+  for (const x of sitios) {
+    const donde = x.tipo === 'web' ? (typeof x.host === 'string' ? x.host : 'web') : 'puerto ' + x.puerto;
+    const estado = x.estado === 'arriba' ? 'arriba' + (Number.isFinite(x.ms) ? ` · ${x.ms} ms` : '') : 'caído' + (Number.isFinite(x.codigo) ? ` · ${x.codigo}` : '');
+    const li = fila(x.nombre, x.estado === 'arriba' ? 'arriba' : 'caido', [[donde + ' · ' + estado, x.estado === 'arriba' ? '' : 'fallo']]);
+    li.setAttribute('aria-label', `${x.nombre}, ${donde}: ${x.estado === 'arriba' ? 'arriba' : 'caído'}`);
+    ls.append(li);
+  }
+  marcarViejo('sitios');
+  // W8
+  const g = demo.github; const lg = $('#github-lista'); lg.replaceChildren();
+  const repos = g && Array.isArray(g.repos) ? g.repos.filter((x) => x && typeof x.id === 'string') : [];
+  $('#github-vacio').hidden = repos.length > 0;
+  const CI = { ok: 'CI ok', fallo: 'CI falló', 'en-curso': 'CI en curso', 'sin-ci': 'sin CI', 'sin-datos': 'CI sin datos' };
+  for (const x of repos) {
+    const ci = x.ci?.estado ?? 'sin-datos';
+    const datos = [];
+    if (x.commit) datos.push([x.commit.asunto + ' · ' + diaMes(x.commit.fecha)]);
+    const extra = [CI[ci] ?? 'CI sin datos'];
+    if (x.ci?.fecha) extra.push(diaMes(x.ci.fecha));
+    if (Number.isInteger(x.sinSubir) && x.sinSubir > 0) extra.push(x.sinSubir === 1 ? '1 sin subir' : x.sinSubir + ' sin subir');
+    datos.push([extra.join(' · '), ci === 'fallo' ? 'fallo' : '']);
+    const li = fila(x.id, ['ok', 'fallo', 'en-curso'].includes(ci) ? ci : '', datos);
+    li.setAttribute('aria-label', `${x.id}: ${CI[ci] ?? 'CI sin datos'}${x.commit ? ', último commit ' + x.commit.asunto : ''}`);
+    lg.append(li);
+  }
+  marcarViejo('github');
+  // W10
+  const p = demo.pendientes; const lp = $('#pendientes-lista'); lp.replaceChildren();
+  const proyectos = p && Array.isArray(p.proyectos) ? p.proyectos.filter((x) => x && typeof x.id === 'string' && Array.isArray(x.pendientes) && x.pendientes.length) : [];
+  $('#pendientes-vacio').hidden = proyectos.length > 0;
+  for (const x of proyectos) {
+    lp.append(el('p', 'pend-proyecto', x.id));
+    for (const t of x.pendientes) if (typeof t === 'string') lp.append(el('p', 'pend-item', t));
+  }
+  marcarViejo('pendientes');
+}
+// Marcas de página del Tablero: siguen al desplazamiento y lo mueven al tocarlas
+$('#tablero-paginas').addEventListener('scroll', () => {
+  const c = $('#tablero-paginas'); const i = Math.round(c.scrollLeft / Math.max(1, c.clientWidth));
+  document.querySelectorAll('.tablero-marca').forEach((m) => m.setAttribute('aria-current', String(Number(m.dataset.pagina) === i)));
+}, { passive: true });
+document.querySelectorAll('.tablero-marca').forEach((m) => m.addEventListener('click', () => {
+  const c = $('#tablero-paginas'); c.scrollTo({ left: Number(m.dataset.pagina) * c.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}));
 
 // W4 (FR-014): procesos que más usan. Cerrar = doble toque con token de 5 s; el teléfono solo manda el pid.
 const procesosVista = { por: 'cpu', conf: new Map() };   // pid → { token, hasta, t }
@@ -649,7 +731,7 @@ function mostrar(vista) {
   if (vista !== 'sesion') ultimaPestana = vista;
   if (vista === 'desarrollos') pedirDesarrollos();
   if (vista === 'claude') pedirCuotas();
-  if (vista === 'tablero' && REAL) pedirProcesos();
+  if (vista === 'tablero' && REAL) { pedirProcesos(); pedirTablero2(); }
 }
 async function pedirCuotas() {
   if (!REAL) return pintarCuotas();
@@ -827,8 +909,8 @@ $('#temp-cancelar').addEventListener('click', () => terminarTemporizador(true));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pintarTemporizador(); });
 
 reloj(); setInterval(reloj, 15000); pintarTemporizador(); pintarClima();
-if (REAL) { demo.cuotas = null; demo.multimedia = null; demo.procesos = null; }   // en modo real nunca se muestran datos de demostración
-pintarCuotas(); pintarSonando(); pintarProcesos();
+if (REAL) { demo.cuotas = null; demo.multimedia = null; demo.procesos = null; demo.sitios = null; demo.github = null; demo.pendientes = null; }   // en modo real nunca se muestran datos de demostración
+pintarCuotas(); pintarSonando(); pintarProcesos(); pintarTablero2();
 metricas(); acciones(); pintarPanel(); hilos($('#telar-inicio'), 5); hilos($('#telar-claude'), 6); desarrollos(); panelSesion();
 if (ESTADO === 'emparejar') {
   mostrar('emparejar'); document.querySelector('.pestanas').hidden = true;

@@ -162,6 +162,10 @@ try {
   const med = await firmado({ ruta: '/api/v1/multimedia' });
   const medJ = JSON.parse(med.cuerpo);
   anotar('W6: multimedia responde (sinDatos o título)', med.status === 200 && (medJ.sinDatos === true || typeof medJ.titulo === 'string'), true);
+  for (const [ruta, clave] of [['/api/v1/sitios', 'sitios'], ['/api/v1/github', 'repos'], ['/api/v1/pendientes', 'proyectos']]) {
+    const r = await firmado({ ruta }); const j = JSON.parse(r.cuerpo);
+    anotar(`10d: ${ruta} responde (sinDatos o ${clave})`, r.status === 200 && (j.sinDatos === true || Array.isArray(j[clave])), true);
+  }
   const pro = await firmado({ ruta: '/api/v1/procesos' });
   const proJ = JSON.parse(pro.cuerpo);
   anotar('W4: procesos responde (sinDatos o listas)', pro.status === 200 && (proJ.sinDatos === true || (Array.isArray(proJ.cpu) && Array.isArray(proJ.ram))), true);

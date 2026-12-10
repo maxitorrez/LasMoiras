@@ -54,6 +54,16 @@ class ReglasWidgetsTest {
         assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/matar", "{}"))
     }
 
+    // 10d: sitios (W7), GitHub (W8) y pendientes (W10), solo GET exacto
+    @Test fun tanda10d() {
+        for (r in listOf("/api/v1/sitios", "/api/v1/github", "/api/v1/pendientes")) {
+            assertTrue(r, ReglasPuente.solicitudPermitida("GET", r, null))
+            assertFalse(r, ReglasPuente.solicitudPermitida("POST", r, "{}"))
+            assertFalse(r, ReglasPuente.solicitudPermitida("GET", "$r/x", null))
+            assertFalse(r, ReglasPuente.solicitudPermitida("GET", "${r}x", null))
+        }
+    }
+
     // W2: detalle de sesión solo por id con forma de UUID, solo GET
     @Test fun detalleDeSesion() {
         assertTrue(ReglasPuente.solicitudPermitida("GET", "/api/v1/sesiones/6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e/detalle", null))
