@@ -71,6 +71,30 @@ test('sin widgets configurados las rutas no existen (404)', async (t) => {
   assert.equal((await firmado(puerto, { ruta: '/api/v1/clima' })).status, 404);
 });
 
+test('W2: GET /api/v1/sesiones/{id}/detalle firmado → modelo y tokens; id desconocido o malformado → 404', async (t) => {
+  const pedidos = [];
+  const { puerto } = await levantar(t, { widgets: {
+    historial: () => [], clima: () => ({}),
+    detalle: (id) => { pedidos.push(id); return id === '6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e' ? { modelo: 'claude-opus-5-5', contexto: 1000, salida: 20, ts: 9 } : null; }
+  } });
+  const r = await firmado(puerto, { ruta: '/api/v1/sesiones/6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e/detalle' });
+  assert.equal(r.status, 200); assert.ok(r.firmaOk);
+  assert.deepEqual(r.json, { modelo: 'claude-opus-5-5', contexto: 1000, salida: 20, ts: 9 });
+  assert.equal((await firmado(puerto, { ruta: '/api/v1/sesiones/00000000-0000-0000-0000-000000000000/detalle' })).status, 404);
+  assert.equal((await firmado(puerto, { ruta: '/api/v1/sesiones/..%2F..%2Fx/detalle' })).status, 404);
+  assert.equal((await firmado(puerto, { metodo: 'POST', ruta: '/api/v1/sesiones/6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e/detalle', cuerpo: '{}' })).status, 404);
+  assert.deepEqual(pedidos, ['6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e', '00000000-0000-0000-0000-000000000000'], 'un id malformado ni siquiera se busca');
+});
+
+test('W1: GET /api/v1/claude/cuotas firmado → cuotas; POST o sufijo 404', async (t) => {
+  const { puerto } = await levantar(t, { widgets: { historial: () => [], clima: () => ({}), cuotas: () => ({ cinco: { usado: 42, reinicia: 9 }, ts: 1 }) } });
+  const r = await firmado(puerto, { ruta: '/api/v1/claude/cuotas' });
+  assert.equal(r.status, 200); assert.ok(r.firmaOk);
+  assert.deepEqual(r.json, { cinco: { usado: 42, reinicia: 9 }, ts: 1 });
+  assert.equal((await firmado(puerto, { metodo: 'POST', ruta: '/api/v1/claude/cuotas', cuerpo: '{}' })).status, 404);
+  assert.equal((await firmado(puerto, { ruta: '/api/v1/claude/cuotas/x' })).status, 404);
+});
+
 test('«Costo en la PC»: cada pedido firmado válido marca contacto del dispositivo; uno sin firma no', async (t) => {
   const { puerto, contactos } = await levantar(t);
   await pedir(puerto, { ruta: '/api/v1/estado' });

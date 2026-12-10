@@ -19,6 +19,25 @@ class ReglasWidgetsTest {
         assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/clima?lat=1", null))
     }
 
+    // W1: cuotas de Claude, solo GET exacto
+    @Test fun cuotasDeClaude() {
+        assertTrue(ReglasPuente.solicitudPermitida("GET", "/api/v1/claude/cuotas", null))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/claude/cuotas", "{}"))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/claude/cuotas/x", null))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/claude", null))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/claude/otra", null))
+    }
+
+    // W2: detalle de sesión solo por id con forma de UUID, solo GET
+    @Test fun detalleDeSesion() {
+        assertTrue(ReglasPuente.solicitudPermitida("GET", "/api/v1/sesiones/6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e/detalle", null))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/sesiones/6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e/detalle", "{}"))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/sesiones/../x/detalle", null))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/sesiones/6D7DACBC-5DC8-44D3-AA75-FFBDAAF9FD3E/detalle", null))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/sesiones/6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e", null))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/sesiones", null))
+    }
+
     // W9: el temporizador lo cuenta el nativo; la interfaz solo pide segundos enteros entre 1 s y 3 h.
     @Test fun segundosDelTemporizador() {
         assertTrue(ReglasPuente.segundosTemporizadorValidos(1))

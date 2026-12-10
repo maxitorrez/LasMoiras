@@ -37,7 +37,7 @@ function carpeta(cwd) {
 const esObjeto = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const cadena = (x) => (typeof x === 'string' && x.length > 0 && x.length <= 200 ? x : null);
 
-export function crearSesiones({ ahora = Date.now } = {}) {
+export function crearSesiones({ ahora = Date.now, validarRuta = () => null } = {}) {
   const sesiones = new Map();   // session_id → { id, proyecto, creado, ultimo, estado, cerradaEn, subs: Map, pendientes: [] }
 
   function purgar() {
@@ -67,6 +67,11 @@ export function crearSesiones({ ahora = Date.now } = {}) {
       s = { id: cuerpo.session_id, proyecto: carpeta(cuerpo.cwd), creado: t, ultimo: t, estado: estadoInicial, cerradaEn: null, subs: new Map(), pendientes: [] };
       sesiones.set(s.id, s);
     } else if (typeof cuerpo.cwd === 'string' && s.proyecto === '(sin carpeta)') s.proyecto = carpeta(cuerpo.cwd);
+    // W2 (T-24): la ruta del transcript se valida una sola vez por sesión y no sale por la lista
+    if (s.transcript === undefined && typeof cuerpo.transcript_path === 'string') {
+      let r = null; try { r = validarRuta(cuerpo.transcript_path); } catch { r = null; }
+      s.transcript = r ?? null;
+    }
     s.ultimo = t;
     return s;
   }
@@ -162,5 +167,6 @@ export function crearSesiones({ ahora = Date.now } = {}) {
     return filas.map((x) => x.fila);
   }
 
-  return { alHook: alHookSeguro, lista };
+  const transcriptDe = (id) => sesiones.get(id)?.transcript ?? null;
+  return { alHook: alHookSeguro, lista, transcriptDe };
 }

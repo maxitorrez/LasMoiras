@@ -346,3 +346,26 @@ test('orden de la lista: las que esperan primero, luego por antigüedad', () => 
   hook('permission-request', { session_id: 'b', cwd: 'C:\\B' });
   assert.deepEqual(s.lista().map((x) => x.id), ['b', 'a']);
 });
+
+// W2 (T-24): la sesión recuerda su transcript solo si la ruta es válida; la lista nunca lo expone.
+test('transcriptDe: guarda la ruta validada del hook; inválida → null; la lista no la muestra', () => {
+  const vistas = [];
+  const reloj = { t: 1 };
+  const s = crearSesiones({ ahora: () => reloj.t, validarRuta: (r) => { vistas.push(r); return r === 'C:\\ok.jsonl' ? r : null; } });
+  s.alHook('post-tool-use', { session_id: 'a', cwd: 'C:\\A', transcript_path: 'C:\\ok.jsonl' });
+  s.alHook('post-tool-use', { session_id: 'b', cwd: 'C:\\B', transcript_path: 'C:\\..\\malo.jsonl' });
+  assert.equal(s.transcriptDe('a'), 'C:\\ok.jsonl');
+  assert.equal(s.transcriptDe('b'), null);
+  assert.equal(s.transcriptDe('no-existe'), null);
+  assert.ok(!JSON.stringify(s.lista()).includes('jsonl'));
+  s.alHook('stop', { session_id: 'a', transcript_path: 'C:\\ok.jsonl' });
+  assert.equal(vistas.filter((r) => r === 'C:\\ok.jsonl').length, 1, 'la ruta se valida una vez por sesión');
+});
+
+test('fixture real 10 stop: trae transcript_path y la sesión lo toma (con validador que acepta)', () => {
+  const f = fx(10);
+  assert.equal(typeof f.cuerpo.transcript_path, 'string');
+  const s = crearSesiones({ validarRuta: (r) => r });
+  s.alHook(f.evento, f.cuerpo);
+  assert.equal(s.transcriptDe(SID), f.cuerpo.transcript_path);
+});

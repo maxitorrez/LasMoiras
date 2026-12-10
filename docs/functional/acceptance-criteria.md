@@ -35,6 +35,10 @@ _AC-031..037 (widgets de las tandas 10b..10d) siguen en `docs/architecture/widge
 
 **AC-029 (FR-015, W5)** Given la PC sin internet, When pasan 2 min, Then el encabezado dice «sin datos del clima» (o marca «viejo» el último dato pasados 30 min) y el resto de Inicio sigue igual.
 
+**AC-031 (FR-011, W1)** Given una sesión de Claude Code que ya recibió una respuesta, When el Señor abre la pestaña Claude, Then ve el porcentaje usado de las cuotas de 5 horas y de 7 días con lo que falta para renovarse, iguales a los de la línea de estado de la terminal; sin datos (o vencidos), el widget no aparece.
+
+**AC-032 (FR-012, W2)** Given una sesión de Claude Code en el telar, When el Señor toca su hilo, Then el detalle muestra el modelo, el contexto y los tokens de la última respuesta de esa sesión; ningún texto de la conversación sale de la PC (T-24).
+
 **AC-030 (FR-019, W9)** Given un temporizador en marcha y la pantalla atenuada, When llega a cero, Then el teléfono vibra, suena y enciende la pantalla (lo dispara el nativo, no el WebView).
 
 **AC-038 (D-010, T-26)** Given un atajo `programa` o `url` nuevo, o con el programa, los argumentos, la url o el logo cambiados en `acciones.json`, When el Señor lo toca en el teléfono, Then Cloto no ejecuta nada, responde «confirmar-en-pc» y abre en la PC la ventana VEN-003 con el comando completo; solo después de «Permitir» y un toque nuevo se ejecuta (integridad-v1 §4).

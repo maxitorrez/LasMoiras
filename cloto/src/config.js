@@ -17,6 +17,7 @@ export const RUTA_CLAVE = join(DATOS, 'clave-integridad.bin');
 export const RUTA_ACCIONES_CONFIRMADAS = join(DATOS, 'acciones-confirmadas.json');
 // Widgets (widgets-v1): coordenadas del clima con ACL del usuario
 export const RUTA_WIDGETS = join(DATOS, 'widgets.json');
+export const RUTA_CUOTAS = join(DATOS, 'cuotas.json');   // W1: lo escribe la línea de estado de Claude Code
 export const CARPETA_LOGS_SERVIDORES = join(DATOS, 'servidores');
 export const EXPLORER = join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe');
 

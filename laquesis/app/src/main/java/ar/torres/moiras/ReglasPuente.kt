@@ -22,6 +22,7 @@ object ReglasPuente {
     private const val ESTADO = "/api/v1/estado"
     private const val HISTORIAL = "/api/v1/estado/historial"
     private const val CLIMA = "/api/v1/clima"
+    private val DETALLE = Regex("""^/api/v1/sesiones/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/detalle$""")
     private val DES_ACCION = Regex("""^/api/v1/desarrollos/[A-Za-z0-9][A-Za-z0-9._-]{0,63}/(claude|vscode|servidor)$""")
 
     /** Solo GET/POST a rutas de la API v1 de Cloto, sin «..», consulta ni dominio. */
@@ -41,6 +42,10 @@ object ReglasPuente {
         // Estado e historial (W3) y clima (W5): solo leer, por la ruta exacta (widgets v1 §1)
         if (ruta.startsWith(ESTADO)) return metodo == "GET" && (ruta == ESTADO || ruta == HISTORIAL)
         if (ruta.startsWith(CLIMA)) return metodo == "GET" && ruta == CLIMA
+        // Cuotas de Claude (W1): solo leer, por la ruta exacta
+        if (ruta.startsWith("/api/v1/claude")) return metodo == "GET" && ruta == "/api/v1/claude/cuotas"
+        // Detalle de sesión (W2): solo leer, por id con forma de UUID
+        if (ruta.startsWith("/api/v1/sesiones")) return metodo == "GET" && DETALLE.matches(ruta)
         if (!RUTA.matches(ruta) || ruta.contains("..")) return false
         // Emparejamientos: solo crear y confirmar (protocolo v1 §4); ya no hay consulta por id.
         if (ruta.startsWith("/api/v1/emparejamientos/")) return metodo == "POST" && CONFIRMAR.matches(ruta)

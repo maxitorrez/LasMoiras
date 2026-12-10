@@ -7,6 +7,7 @@ import { firmaRespuesta } from '../auth/protocolo.js';
 const TOPE_CUERPO = 64 * 1024;           // API del teléfono
 const TOPE_CUERPO_HOOKS = 1024 * 1024;   // hooks: un Write grande no debe dar 413 (eso le quita el aviso al Señor)
 const ID_PERMISO = /^\/api\/v1\/permisos\/([A-Za-z0-9_-]{1,64})\/decision$/;
+const RUTA_DETALLE = /^\/api\/v1\/sesiones\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/detalle$/;   // W2
 const RUTA_ACCION = /^\/api\/v1\/acciones\/([^/]{0,200})$/;   // el id lo valida el ejecutor contra el catálogo (404 si no es)
 const RUTA_DESARROLLO = /^\/api\/v1\/desarrollos\/([^/]{1,200})\/([^/]{1,40})$/;   // id y acción los valida el ejecutor (404)
 const CON_EFECTO = (ruta, metodo) => metodo === 'POST' && (RUTA_ACCION.test(ruta) || ID_PERMISO.test(ruta) || RUTA_DESARROLLO.test(ruta) || ruta === '/api/v1/panel');
@@ -157,6 +158,12 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
         try { alContacto(ver.dispositivo.id); } catch { /* el contacto nunca corta un pedido */ }   // widgets-v1 §1: fuentes solo con teléfono activo
         if (widgets && ruta === '/api/v1/estado/historial' && req.method === 'GET') return responder(200, { muestras: widgets.historial() });   // W3
         if (widgets && ruta === '/api/v1/clima' && req.method === 'GET') return responder(200, widgets.clima());   // W5
+        if (widgets?.cuotas && ruta === '/api/v1/claude/cuotas' && req.method === 'GET') return responder(200, widgets.cuotas());   // W1
+        const det = widgets?.detalle && req.method === 'GET' ? RUTA_DETALLE.exec(ruta) : null;   // W2 (T-24): solo ids con forma de UUID
+        if (det) {
+          const d = widgets.detalle(det[1]);
+          return d ? responder(200, d) : responder(404, { error: 'no-encontrado', mensaje: 'Esa sesión no tiene detalle.' });
+        }
         if (ruta === '/api/v1/estado' && req.method === 'GET') {
           // `ahora`: el teléfono corrige su desfase de reloj para la cuenta regresiva de los permisos.
           const e = atropos ? { ...estado(), permisos: atropos.pendientes(), ahora: ahora() } : estado();

@@ -8,8 +8,10 @@ import { abrirVentana, seriesAdb } from './emparejamiento/dialogo-pc.js';
 import { spawnSync } from 'node:child_process';
 import { PUERTO, RUTA_DISPOSITIVOS, RUTA_REGISTRO, RUTA_ACCIONES, RUTA_PANEL, EXPLORER, rutaAdb, RAIZ_DESARROLLOS, RUTA_SERVIDORES, RUTA_CONFIRMADOS, CARPETA_LOGS_SERVIDORES, RUTA_CLAVE, RUTA_ACCIONES_CONFIRMADAS } from './config.js';
 import { crearClave, crearHuellas, huella } from './integridad/integridad.js';
-import { RUTA_WIDGETS } from './config.js';
+import { RUTA_WIDGETS, RUTA_CUOTAS } from './config.js';
+import { leerCuotas } from './widgets/cuotas.js';
 import { crearHistorial } from './widgets/historial.js';
+import { rutaTranscriptValida, leerDetalle } from './sesiones/detalle.js';
 import { crearClima, leerConfigClima, obtenerJson, asegurarConfigWidgets } from './widgets/clima.js';
 import { crearPanel } from './acciones/panel.js';
 import { crearLogos } from './acciones/logos.js';
@@ -61,9 +63,13 @@ const clima = crearClima({
   activo: () => Date.now() - ultimoContacto < 60_000
 });
 setInterval(() => { clima.tick(); }, 60_000).unref();
-const widgets = { historial: historial.lista, clima: clima.dato };
+const widgets = {
+  historial: historial.lista, clima: clima.dato,
+  cuotas: () => leerCuotas(RUTA_CUOTAS),   // W1 (FR-011): lo escribe pc/linea-estado.mjs
+  detalle: (id) => { const r = sesiones.transcriptDe(id); return r ? leerDetalle(r) : null; }   // W2 (FR-012)
+};
 const alContacto = () => { const antes = ultimoContacto; ultimoContacto = Date.now(); if (Date.now() - antes >= 60_000) clima.tick(); };
-const sesiones = crearSesiones();
+const sesiones = crearSesiones({ validarRuta: (r) => rutaTranscriptValida(r) });   // W2: transcript confinado a .claude\projects
 const estado = () => ({ pc: estadoPC.pc(), sesiones: sesiones.lista() });
 const atropos = crearAtropos({ registro });   // permisos: el servidor le pasa los hooks y la decisión del teléfono
 const alHook = (evento, cuerpo) => { sesiones.alHook(evento, cuerpo); return null; };

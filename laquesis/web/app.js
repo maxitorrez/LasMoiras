@@ -13,6 +13,7 @@ const demo = {
   // W3 / W5 (widgets-v1): datos de demostración con la misma forma que la API
   historial: Array.from({ length: 300 }, (_, i) => ({ ts: i, cpu: 30 + 18 * Math.sin(i / 17) + (i % 7), ram: 58 + 4 * Math.sin(i / 60), gpu: 10 + 8 * Math.sin(i / 9), red: 1.5 + Math.sin(i / 5) })),
   clima: { ciudad: 'Buenos Aires', temperatura: 27.4, descripcion: 'Parcialmente nublado', maxima: 30.1, minima: 19.8, ts: Date.now() },
+  cuotas: { cinco: { usado: 42, reinicia: Date.now() + 2.5 * 3600_000 }, siete: { usado: 18, reinicia: Date.now() + 4 * 86400_000 }, ts: Date.now() },
   sesiones: [
     { id: 's1', proyecto: 'LasMoiras', estado: 'espera', detalle: 'te espera', tiempo: '0:12', subagentes: [
       { tipo: 'general', estado: 'hecho', tarea: 'Preparar la rama para subir', resumen: 'Rama lista: 3 commits nuevos', t: '1:30' } ] },
@@ -116,6 +117,27 @@ async function pedirWidgets(conClima) {
   if (conClima) {
     const c = await Moiras.api('GET', '/api/v1/clima');
     if (c.status === 200 && c.verificada && c.datos && typeof c.datos === 'object') { demo.clima = c.datos; pintarClima(); }
+  }
+  if (!$('#vista-claude').hidden && vueltasWidgets % 15 === 1) await pedirCuotas();   // W1: cada 30 s mientras se mira la pestaña Claude
+}
+
+// W1 (FR-011): cuotas de 5 h y 7 días que Claude Code da a la línea de estado; sin datos, el widget no aparece
+function faltaPara(ms) {
+  const m = Math.max(0, Math.round((ms - Date.now() - desfase) / 60_000));
+  if (m >= 1440) return `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`;
+  return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`;
+}
+function pintarCuotas() {
+  const caja = $('#cuotas'); const d = demo.cuotas; caja.replaceChildren();
+  const filas = [['5 horas', d?.cinco], ['7 días', d?.siete]].filter(([, v]) => v && Number.isFinite(v.usado) && Number.isFinite(v.reinicia));
+  caja.hidden = !filas.length;
+  for (const [nombre, v] of filas) {
+    const pct = Math.max(0, Math.min(100, Math.round(v.usado)));
+    const f = el('div', 'cuota' + (pct >= 90 ? ' alta' : pct >= 70 ? ' media' : ''));
+    const barra = el('span', 'barra'); const lleno = el('i'); lleno.style.width = pct + '%'; barra.append(lleno);
+    f.append(el('b', null, nombre), barra, el('span', 'pct', pct + '%'), el('small', null, 'se renueva en ' + faltaPara(v.reinicia)));
+    f.setAttribute('aria-label', `Cuota de ${nombre}: ${pct}% usado, se renueva en ${faltaPara(v.reinicia)}`);
+    caja.append(f);
   }
 }
 let vueltasWidgets = 0;
@@ -360,7 +382,22 @@ function sesion(s) {
   const cab = el('div', 'cabeza');
   const vol = el('button', 'volver'); vol.append(icono('i-volver'), 'Volver'); vol.addEventListener('click', () => mostrar(ultimaPestana));
   cab.append(vol, el('h2', null, s.proyecto), el('p', 'estado', `${s.detalle} · ${s.tiempo}`));
+  const det = el('p', 'detalle-sesion', REAL ? 'Leyendo modelo y tokens…' : 'claude-opus-5-5 · contexto 326 k tokens · última respuesta 648 tokens');
+  cab.append(det);
   v.append(cab, listaSubagentes(s)); mostrar('sesion');
+  if (REAL) pedirDetalle(s.id, det);
+}
+
+// W2 (FR-012): modelo y tokens del último mensaje; Cloto nunca manda texto de la conversación (T-24)
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const miles = (n) => (n >= 1000 ? Math.round(n / 1000).toLocaleString('es-AR') + ' k' : String(n));
+async function pedirDetalle(id, p) {
+  if (!UUID.test(id)) { p.textContent = 'Sin detalle para esta sesión'; return; }
+  const r = await Moiras.api('GET', `/api/v1/sesiones/${id}/detalle`);
+  const d = r.datos;
+  if (r.status === 200 && r.verificada && d && typeof d.modelo === 'string' && Number.isInteger(d.contexto) && Number.isInteger(d.salida)) {
+    p.textContent = `${d.modelo} · contexto ${miles(d.contexto)} tokens · última respuesta ${miles(d.salida)} tokens`;
+  } else p.textContent = 'Sin detalle para esta sesión';
 }
 
 // Notebook: al lado del telar, la sesión que te espera (o la primera que trabaja)
@@ -472,6 +509,13 @@ function mostrar(vista) {
   document.querySelectorAll('[role=tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.vista === vista)));
   if (vista !== 'sesion') ultimaPestana = vista;
   if (vista === 'desarrollos') pedirDesarrollos();
+  if (vista === 'claude') pedirCuotas();
+}
+async function pedirCuotas() {
+  if (!REAL) return pintarCuotas();
+  const q = await Moiras.api('GET', '/api/v1/claude/cuotas');
+  if (q.status === 200 && q.verificada && q.datos && typeof q.datos === 'object') demo.cuotas = q.datos;
+  pintarCuotas();
 }
 document.querySelectorAll('[role=tab]').forEach((t) => t.addEventListener('click', () => mostrar(t.dataset.vista)));
 
@@ -643,6 +687,8 @@ $('#temp-cancelar').addEventListener('click', () => terminarTemporizador(true));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pintarTemporizador(); });
 
 reloj(); setInterval(reloj, 15000); pintarTemporizador(); pintarClima();
+if (REAL) demo.cuotas = null;   // en modo real nunca se muestran cuotas de demostración
+pintarCuotas();
 metricas(); acciones(); pintarPanel(); hilos($('#telar-inicio'), 5); hilos($('#telar-claude'), 6); desarrollos(); panelSesion();
 if (ESTADO === 'emparejar') {
   mostrar('emparejar'); document.querySelector('.pestanas').hidden = true;
