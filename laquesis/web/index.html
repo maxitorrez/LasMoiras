@@ -38,9 +38,11 @@
     <button role="tab" data-vista="panel" aria-selected="false">Panel</button>
     <button role="tab" data-vista="claude" aria-selected="false">Claude<span class="punto" hidden aria-label="te espera"></span></button>
     <button role="tab" data-vista="desarrollos" aria-selected="false">Desarrollos</button>
+    <button role="tab" data-vista="tablero" aria-selected="false">Tablero<span class="punto oro" id="punto-temporizador" hidden aria-label="temporizador en marcha"></span></button>
   </nav>
   <span class="demo-marca">Datos de demostración</span>
   <span id="conexion" class="conexion" role="status" aria-live="polite">PC conectada</span>
+  <span id="clima" class="clima" aria-label="Clima"></span>
   <time id="hora" class="hora">--:--</time>
 </header>
 
@@ -80,6 +82,29 @@
 
   <section id="vista-desarrollos" class="vista desarrollos" aria-label="Desarrollos en curso" hidden>
     <ul class="lista-des" id="lista-des"></ul>
+  </section>
+
+  <!-- Tablero (widgets-v1 §2): la 10a trae W9; W4, W7, W8 y W10 llegan en las tandas siguientes -->
+  <section id="vista-tablero" class="vista tablero" aria-label="Tablero" hidden>
+    <section class="temporizador" aria-label="Temporizador">
+      <svg class="temp-anillo" viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="temp-fondo" cx="60" cy="60" r="52"/>
+        <circle class="temp-avance" id="temp-avance" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="0"/>
+      </svg>
+      <div class="temp-centro">
+        <output id="temp-cuenta" class="temp-cuenta" aria-live="off">25:00</output>
+        <span id="temp-modo" class="temp-modo">Foco</span>
+      </div>
+      <div class="temp-presets" role="group" aria-label="Duración">
+        <button class="temp-preset" data-min="25" data-modo="Foco" aria-pressed="true">Foco 25</button>
+        <button class="temp-preset" data-min="5" data-modo="Pausa" aria-pressed="false">Pausa 5</button>
+        <button class="temp-preset" data-min="15" data-modo="Pausa larga" aria-pressed="false">Larga 15</button>
+      </div>
+      <div class="temp-botones">
+        <button id="temp-iniciar" class="temp-boton principal">Iniciar</button>
+        <button id="temp-cancelar" class="temp-boton" disabled>Cancelar</button>
+      </div>
+    </section>
   </section>
 
   <section id="vista-emparejar" class="vista emparejar" aria-label="Emparejar" hidden>

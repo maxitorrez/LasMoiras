@@ -23,6 +23,7 @@ class Puente(
     private val principal = Handler(Looper.getMainLooper())
     // Puertos que Cloto informó «listo» en la última lista verificada (desarrollos v1 §4); solo esos se abren.
     @Volatile private var puertosListos: Set<Int> = emptySet()
+    private val finTemporizador = Runnable { avisos.temporizadorTerminado() }
 
     fun recibir(mensaje: String, respuesta: JavaScriptReplyProxy) {
         val m = try { JSONObject(mensaje) } catch (e: Exception) { return }
@@ -38,6 +39,15 @@ class Puente(
             // Lo único que el nativo toma de la interfaz sobre permisos: «hay uno nuevo» / «ya no hay». Sin datos.
             "permiso-nuevo" -> avisos.permisoNuevo()
             "permiso-fin" -> avisos.sinPermisos()
+            // W9: el nativo cuenta el tiempo (los temporizadores del WebView se frenan con la pantalla apagada).
+            "temporizador" -> {
+                val s = m.optInt("segundos", 0)
+                val ok = ReglasPuente.segundosTemporizadorValidos(s)
+                principal.removeCallbacks(finTemporizador)
+                if (ok) principal.postDelayed(finTemporizador, s * 1000L)
+                responder(respuesta, JSONObject().put("id", id).put("ok", ok))
+            }
+            "temporizador-cancelar" -> principal.removeCallbacks(finTemporizador)
             "api" -> {
                 val metodo = m.optString("metodo"); val ruta = m.optString("ruta")
                 // Se firma y envía el cuerpo re-serializado (el ya validado), nunca el texto crudo de la interfaz.

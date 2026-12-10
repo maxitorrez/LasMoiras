@@ -46,6 +46,9 @@
     permisoFin: () => { if (real) window.moiras.postMessage(JSON.stringify({ tipo: 'permiso-fin' })); },
     // Página de un servidor (desarrollos v1 §4): el nativo la abre en Chrome solo si Cloto informó ese puerto «listo»
     abrirPagina: async (puerto) => (real ? (await enviar({ tipo: 'abrir-pagina', puerto })).ok === true : false),
+    // W9 (widgets v1): el nativo cuenta el tiempo y avisa al terminar; la interfaz solo manda los segundos
+    temporizador: async (segundos) => (real ? (await enviar({ tipo: 'temporizador', segundos })).ok === true : true),
+    cancelarTemporizador: () => { if (real) window.moiras.postMessage(JSON.stringify({ tipo: 'temporizador-cancelar' })); },
     api,
     confirmar
   };

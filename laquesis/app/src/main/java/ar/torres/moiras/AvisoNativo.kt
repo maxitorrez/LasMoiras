@@ -18,6 +18,8 @@ import android.view.WindowManager
 interface AvisosPermiso {
     fun permisoNuevo()
     fun sinPermisos()
+    /** W9 (widgets v1): terminó el temporizador del teléfono. */
+    fun temporizadorTerminado() {}
 }
 
 /**
@@ -42,6 +44,14 @@ class AvisoNativo(private val actividad: Activity) : AvisosPermiso {
         )
         c.lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         gestor.createNotificationChannel(c)
+        val t = NotificationChannel(CANAL_TEMPORIZADOR, "Temporizador", NotificationManager.IMPORTANCE_HIGH)
+        t.description = "Avisa cuando termina el temporizador del Tablero"
+        t.enableVibration(true); t.vibrationPattern = patron
+        t.setSound(
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        )
+        gestor.createNotificationChannel(t)
     }
 
     override fun permisoNuevo() {
@@ -65,6 +75,30 @@ class AvisoNativo(private val actividad: Activity) : AvisosPermiso {
             try { gestor.notify(ID_AVISO, n) } catch (_: SecurityException) {}
             // Sin permiso de notificaciones (Android 13+) no habría vibración del canal: vibrar directo.
             if (!gestor.areNotificationsEnabled()) vibrarDirecto()
+        }
+    }
+
+    /** W9, AC-030: vibra, suena y enciende la pantalla aunque esté atenuada; se apaga sola a los 30 s. */
+    override fun temporizadorTerminado() {
+        actividad.runOnUiThread {
+            encenderPantalla(true)
+            val abrir = PendingIntent.getActivity(
+                actividad, 1, Intent(actividad, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val n = Notification.Builder(actividad, CANAL_TEMPORIZADOR)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("Terminó el temporizador")
+                .setContentText("Las Moiras")
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setContentIntent(abrir)
+                .setFullScreenIntent(abrir, true)
+                .setAutoCancel(true)
+                .setTimeoutAfter(60_000)
+                .build()
+            try { gestor.notify(ID_TEMPORIZADOR, n) } catch (_: SecurityException) {}
+            if (!gestor.areNotificationsEnabled()) vibrarDirecto()
+            actividad.window.decorView.postDelayed({ encenderPantalla(false) }, 30_000)
         }
     }
 
@@ -94,5 +128,7 @@ class AvisoNativo(private val actividad: Activity) : AvisosPermiso {
     companion object {
         const val CANAL = "permisos"
         private const val ID_AVISO = 1
+        const val CANAL_TEMPORIZADOR = "temporizador"
+        private const val ID_TEMPORIZADOR = 2
     }
 }

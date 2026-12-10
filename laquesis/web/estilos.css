@@ -51,6 +51,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .conexion { margin-left: 14px; font-size: 13px; color: var(--tenue); }
 .conexion::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--lana); margin-right: 6px; }
 .conexion.caida::before { background: var(--granada); }
+.punto.oro { background: var(--oro); }
+/* W5 clima: junto a la hora, en texto; «viejo» se atenúa con un aviso */
+.clima { margin-left: auto; font-size: 14px; color: var(--tenue); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 190px; flex: 0 1 auto; }
+.conexion, .marca { white-space: nowrap; }
+.hora { flex: 0 0 auto; }
+.clima b { color: var(--lana); font-weight: 600; font-size: 16px; margin-right: 4px; }
+.clima.viejo { opacity: .6; }
+.clima.viejo::after { content: " · viejo"; color: var(--granada-texto); }
 .hora { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; margin-left: 14px; }
 .franja { background: #4A2A22; color: var(--lana); text-align: center; padding: 8px 6px 6px; font-size: 14px; }
 
@@ -69,6 +77,28 @@ body.sin-conexion .urdimbre, body.sin-conexion .trama, body.sin-conexion .pesa {
 .metricas dt { font-size: 12px; letter-spacing: .14em; color: var(--tenue); font-weight: 600; }
 .metricas dd { font-size: 30px; font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .metricas dd small { font-size: 13px; color: var(--tenue); font-weight: 500; margin-left: 2px; }
+/* W3: línea de los últimos 10 min bajo cada métrica (SVG propio, sin librerías) */
+.traza { display: block; width: 100%; height: 14px; margin-top: 2px; overflow: visible; }
+.traza polyline { fill: none; stroke: var(--barro-claro); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.traza circle { fill: var(--lana); }
+/* W9: temporizador del Tablero */
+.vista.tablero { display: grid; place-items: center; padding: 12px 16px; }
+.temporizador { display: grid; grid-template-columns: 200px auto; grid-template-rows: auto auto; gap: 14px 28px; align-items: center; }
+.temp-anillo { grid-column: 1; grid-row: 1 / span 2; width: 200px; height: 200px; transform: rotate(-90deg); }
+.temp-anillo circle { fill: none; stroke-width: 7; }
+.temp-fondo { stroke: var(--linea); }
+.temp-avance { stroke: var(--oro); stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.temporizador.quieto .temp-avance { stroke: var(--barro-claro); }
+.temp-centro { grid-row: 1 / span 2; grid-column: 1; display: grid; place-items: center; align-content: center; pointer-events: none; }
+.temp-cuenta { font-size: 46px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.temp-modo { font-size: 13px; letter-spacing: .14em; color: var(--tenue); text-transform: uppercase; margin-top: 6px; }
+.temp-presets, .temp-botones { grid-column: 2; display: flex; gap: 8px; }
+.temp-presets { grid-row: 1; align-self: end; }
+.temp-botones { grid-row: 2; align-self: start; }
+.temp-preset, .temp-boton { white-space: nowrap; min-height: 48px; padding: 0 16px; border: 1px solid var(--linea); border-radius: var(--r); font-weight: 600; color: var(--tenue); }
+.temp-preset[aria-pressed="true"] { color: var(--lana); border-color: var(--lana); }
+.temp-boton.principal { color: var(--lana-oscura); background: var(--lana); border-color: var(--lana); min-width: 120px; }
+.temp-boton:disabled, .temp-preset:disabled { opacity: .4; }
 .discos { font-size: 13px; color: var(--tenue); font-variant-numeric: tabular-nums; }
 .discos b { color: var(--lana); font-weight: 600; }
 .acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }

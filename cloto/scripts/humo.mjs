@@ -53,7 +53,7 @@ writeFileSync(join(datos, 'servidores-confirmados.json'), JSON.stringify({ versi
 
 const hijo = spawn(process.execPath, ['src/main.js'], {
   cwd: new URL('..', import.meta.url),
-  env: { ...process.env, LASMOIRAS_DATOS: datos, LASMOIRAS_HOOK_TOKEN: TOKEN, LASMOIRAS_PUERTO: String(PUERTO), LASMOIRAS_SIN_ADB: '1', LASMOIRAS_SIN_MUESTREO: '1', LASMOIRAS_DESARROLLOS: raizDes },
+  env: { ...process.env, LASMOIRAS_DATOS: datos, LASMOIRAS_HOOK_TOKEN: TOKEN, LASMOIRAS_PUERTO: String(PUERTO), LASMOIRAS_SIN_ADB: '1', LASMOIRAS_SIN_MUESTREO: '1', LASMOIRAS_SIN_INTERNET: '1', LASMOIRAS_DESARROLLOS: raizDes },
   stdio: ['ignore', 'pipe', 'pipe']
 });
 let salida = ''; hijo.stdout.on('data', (c) => { salida += c; }); hijo.stderr.on('data', (c) => { salida += c; });
@@ -154,6 +154,12 @@ try {
   anotar('los logos son PNG en data URI', Object.values(logos).every((u) => /^data:image\/png;base64,iVBORw0KGgo/.test(u)), true);
   anotar('Claude Code y PowerShell no comparten logo', !logos.claude || !logos.powershell || logos.claude !== logos.powershell, true);
   anotar('acciones.json creado en la carpeta de datos', existsSync(join(datos, 'acciones.json')), true);
+  // 10a (widgets-v1): historial W3, clima W5 (sin internet en el humo) y widgets.json creado
+  const hist = JSON.parse((await firmado({ ruta: '/api/v1/estado/historial' })).cuerpo);
+  anotar('W3: historial con muestras de CPU y RAM', Array.isArray(hist.muestras) && hist.muestras.length > 0 && typeof hist.muestras.at(-1).ram === 'number', true);
+  await new Promise((r) => setTimeout(r, 300));
+  anotar('W5: sin internet el clima dice sinDatos', JSON.stringify(JSON.parse((await firmado({ ruta: '/api/v1/clima' })).cuerpo)), JSON.stringify({ ciudad: 'Buenos Aires', sinDatos: true }));
+  anotar('widgets.json creado con CABA', JSON.parse(readFileSync(join(datos, 'widgets.json'), 'utf8')).clima?.latitud, -34.6037);
   // M-1: sin confirmar en la PC, programa y url llegan marcados; teclas no
   anotar('M-1: web y atajos sin confirmar llevan confirmada:false', conPanel.acciones.filter((a) => a.tipo === 'programa' || a.tipo === 'url').every((a) => a.confirmada === false), true);
   anotar('M-1: las teclas no piden confirmación', conPanel.acciones.filter((a) => a.tipo === 'tecla').some((a) => 'confirmada' in a), false);

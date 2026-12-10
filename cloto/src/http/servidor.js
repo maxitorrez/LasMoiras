@@ -66,7 +66,7 @@ async function leerJson(req, res, tope) {
  * @param {() => number} [o.ahora]
  * @param {number} [o.arranque]  T-22: en rutas con efecto se rechazan pedidos firmados antes de este instante
  */
-export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null, atropos = null, acciones = null, panel = null, logos = null, desarrollos = null, ahora = Date.now, arranque = ahora() }) {
+export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHook = () => null, version, emparejador = null, atropos = null, acciones = null, panel = null, logos = null, desarrollos = null, widgets = null, alContacto = () => {}, ahora = Date.now, arranque = ahora() }) {
   const verificador = crearVerificador({ ahora });
   const srv = createServer(async (req, res) => {
     try {
@@ -154,6 +154,9 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
           registro.anotar({ tipo: 'auth', detalle: req.method + ' ' + ruta + ' anterior al arranque', resultado: 'rechazado' });
           return error(res, 401, ...NO_AUTORIZADO);
         }
+        try { alContacto(ver.dispositivo.id); } catch { /* el contacto nunca corta un pedido */ }   // widgets-v1 §1: fuentes solo con teléfono activo
+        if (widgets && ruta === '/api/v1/estado/historial' && req.method === 'GET') return responder(200, { muestras: widgets.historial() });   // W3
+        if (widgets && ruta === '/api/v1/clima' && req.method === 'GET') return responder(200, widgets.clima());   // W5
         if (ruta === '/api/v1/estado' && req.method === 'GET') {
           // `ahora`: el teléfono corrige su desfase de reloj para la cuenta regresiva de los permisos.
           const e = atropos ? { ...estado(), permisos: atropos.pendientes(), ahora: ahora() } : estado();

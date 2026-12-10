@@ -10,6 +10,9 @@ if (params.has('quieto')) document.documentElement.classList.add('quieto');
 const demo = {
   pc: { cpu: 34, ram: 61, gpu: 12, red: 2.1 },
   discos: [['C', 80], ['P', 41], ['E', 12]],
+  // W3 / W5 (widgets-v1): datos de demostración con la misma forma que la API
+  historial: Array.from({ length: 300 }, (_, i) => ({ ts: i, cpu: 30 + 18 * Math.sin(i / 17) + (i % 7), ram: 58 + 4 * Math.sin(i / 60), gpu: 10 + 8 * Math.sin(i / 9), red: 1.5 + Math.sin(i / 5) })),
+  clima: { ciudad: 'Buenos Aires', temperatura: 27.4, descripcion: 'Parcialmente nublado', maxima: 30.1, minima: 19.8, ts: Date.now() },
   sesiones: [
     { id: 's1', proyecto: 'LasMoiras', estado: 'espera', detalle: 'te espera', tiempo: '0:12', subagentes: [
       { tipo: 'general', estado: 'hecho', tarea: 'Preparar la rama para subir', resumen: 'Rama lista: 3 commits nuevos', t: '1:30' } ] },
@@ -73,11 +76,59 @@ function avisar(texto) {
 const hhmm = (d) => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
 function reloj() { $('#hora').textContent = hhmm(new Date()); }
 
+// W3 (FR-013): línea de los últimos 10 min; sin dato no se dibuja (nunca se inventa un valor).
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function traza(muestras, campo, tope) {
+  const v = (muestras || []).map((x) => x[campo]);
+  const validos = v.filter((x) => typeof x === 'number' && Number.isFinite(x));
+  if (validos.length < 2) return null;
+  const max = tope ?? Math.max(1, ...validos);
+  const ancho = 100, alto = 14, n = v.length;
+  const pts = [];
+  v.forEach((x, i) => {
+    if (typeof x !== 'number' || !Number.isFinite(x)) return;
+    const px = (i / Math.max(1, n - 1)) * ancho, py = alto - (Math.min(x, max) / max) * alto;
+    pts.push(px.toFixed(1) + ',' + py.toFixed(1));
+  });
+  const s = document.createElementNS(SVG_NS, 'svg');
+  s.setAttribute('class', 'traza'); s.setAttribute('viewBox', `0 0 ${ancho} ${alto}`); s.setAttribute('preserveAspectRatio', 'none'); s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'polyline'); p.setAttribute('points', pts.join(' ')); s.append(p);
+  return s;
+}
+
+// W5 (FR-015): clima junto a la hora; «viejo» si el dato pasa el doble de su intervalo (30 min)
+const CLIMA_VIEJO_MS = 30 * 60_000;
+function pintarClima() {
+  const c = $('#clima'); const d = demo.clima; c.replaceChildren(); c.classList.remove('viejo');
+  if (!d || d.sinDatos || typeof d.temperatura !== 'number') { c.textContent = 'sin datos del clima'; return; }
+  c.append(el('b', null, Math.round(d.temperatura) + '°'), d.descripcion || '');
+  const extremos = typeof d.maxima === 'number' ? ` · máx ${Math.round(d.maxima)}° mín ${Math.round(d.minima)}°` : '';
+  c.setAttribute('aria-label', `Clima en ${d.ciudad || ''}: ${Math.round(d.temperatura)}°, ${d.descripcion || ''}${extremos}`);
+  c.title = (d.ciudad || '') + extremos + ' · actualizado ' + hhmm(new Date(d.ts));
+  if (Number.isFinite(d.ts) && Date.now() + desfase - d.ts > CLIMA_VIEJO_MS) c.classList.add('viejo');
+}
+async function pedirWidgets(conClima) {
+  if (!REAL || document.hidden) return;
+  if (!$('#vista-inicio').hidden) {
+    const h = await Moiras.api('GET', '/api/v1/estado/historial');
+    if (h.status === 200 && h.verificada && Array.isArray(h.datos?.muestras)) { demo.historial = h.datos.muestras; metricas(); }
+  }
+  if (conClima) {
+    const c = await Moiras.api('GET', '/api/v1/clima');
+    if (c.status === 200 && c.verificada && c.datos && typeof c.datos === 'object') { demo.clima = c.datos; pintarClima(); }
+  }
+}
+let vueltasWidgets = 0;
+setInterval(() => { pedirWidgets(vueltasWidgets++ % 30 === 0); }, 2000);   // historial cada 2 s; clima cada minuto
+setInterval(pintarClima, 60_000);   // vuelve a evaluar «viejo» aunque no llegue dato nuevo
+
 function metricas() {
   const m = demo.pc; const dl = $('#metricas'); dl.replaceChildren();
   const fmt = (v) => (v == null ? '–' : (Math.round(v * 10) / 10).toLocaleString('es-AR', { maximumFractionDigits: v >= 10 ? 0 : 1 }));
-  [['CPU', fmt(m.cpu), '%'], ['RAM', fmt(m.ram), '%'], ['GPU', fmt(m.gpu), '%'], ['RED', fmt(m.red), 'MB/s']].forEach(([k, v, u]) => {
-    const d = el('div'); d.append(el('dt', null, k)); const dd = el('dd'); dd.append(String(v)); dd.append(el('small', null, u)); d.append(dd); dl.append(d);
+  [['CPU', fmt(m.cpu), '%', 'cpu'], ['RAM', fmt(m.ram), '%', 'ram'], ['GPU', fmt(m.gpu), '%', 'gpu'], ['RED', fmt(m.red), 'MB/s', 'red']].forEach(([k, v, u, campo]) => {
+    const d = el('div'); d.append(el('dt', null, k)); const dd = el('dd'); dd.append(String(v)); dd.append(el('small', null, u)); d.append(dd);
+    const t = traza(demo.historial, campo, campo === 'red' ? null : 100); if (t) d.append(t);
+    dl.append(d);
   });
   const p = $('#discos'); p.hidden = !demo.discos.length; p.replaceChildren('DISCOS ');
   demo.discos.forEach(([u, v], i) => { p.append(el('b', null, u + ' ' + v + '%')); if (i < demo.discos.length - 1) p.append(' · '); });
@@ -556,7 +607,42 @@ if (!REAL) $('#emp-boton').addEventListener('click', () => {
   }, 2500);
 });
 
-reloj(); setInterval(reloj, 15000);
+// W9 (FR-019): temporizador. La cuenta en pantalla sale de la hora de fin; el aviso lo dispara el nativo
+// (vibración, sonido y pantalla encendida aunque esté atenuada, AC-030), así no depende de que el WebView siga despierto.
+const temp = { min: 25, modo: 'Foco', fin: null, tic: null };
+const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+function pintarTemporizador() {
+  const total = temp.min * 60;
+  const resta = temp.fin ? Math.max(0, Math.ceil((temp.fin - Date.now()) / 1000)) : total;
+  $('#temp-cuenta').textContent = mmss(resta);
+  $('#temp-modo').textContent = temp.modo;
+  $('#temp-avance').setAttribute('stroke-dashoffset', String(100 - (resta / total) * 100));
+  $('.temporizador').classList.toggle('quieto', !temp.fin);
+  $('#temp-iniciar').disabled = !!temp.fin; $('#temp-cancelar').disabled = !temp.fin;
+  document.querySelectorAll('.temp-preset').forEach((b) => { b.disabled = !!temp.fin; b.setAttribute('aria-pressed', String(Number(b.dataset.min) === temp.min && b.dataset.modo === temp.modo)); });
+  $('#punto-temporizador').hidden = !temp.fin;
+  if (temp.fin && resta === 0) terminarTemporizador(false);
+}
+function terminarTemporizador(cancelado) {
+  clearInterval(temp.tic); temp.tic = null; temp.fin = null;
+  if (cancelado) Moiras.cancelarTemporizador();
+  if (!cancelado) { avisar(temp.modo + ': terminó'); if (!REAL && navigator.vibrate) navigator.vibrate([300, 150, 300]); }
+  pintarTemporizador();
+}
+async function iniciarTemporizador() {
+  const segundos = temp.min * 60;
+  if (REAL && !(await Moiras.temporizador(segundos))) return avisar('No se pudo iniciar el temporizador');
+  Moiras.vibrar(20);
+  temp.fin = Date.now() + segundos * 1000;
+  temp.tic = setInterval(pintarTemporizador, 1000);
+  pintarTemporizador();
+}
+document.querySelectorAll('.temp-preset').forEach((b) => b.addEventListener('click', () => { temp.min = Number(b.dataset.min); temp.modo = b.dataset.modo; pintarTemporizador(); }));
+$('#temp-iniciar').addEventListener('click', iniciarTemporizador);
+$('#temp-cancelar').addEventListener('click', () => terminarTemporizador(true));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pintarTemporizador(); });
+
+reloj(); setInterval(reloj, 15000); pintarTemporizador(); pintarClima();
 metricas(); acciones(); pintarPanel(); hilos($('#telar-inicio'), 5); hilos($('#telar-claude'), 6); desarrollos(); panelSesion();
 if (ESTADO === 'emparejar') {
   mostrar('emparejar'); document.querySelector('.pestanas').hidden = true;

@@ -29,7 +29,13 @@
 
 **AC-027 (US-010)** Given un atajo cuyo programa (o su `logo`) trae icono, When se abre la pestaña Panel, Then el atajo muestra el logo a color del programa en lugar del nombre (el nombre queda como `aria-label`); sin icono, se ve icono + nombre. El teléfono nunca manda una ruta para pedir logos (panel-v1 §5).
 
-_AC-028..037 (widgets) están en `docs/architecture/widgets-v1.md` y se pasan aquí al construir cada tanda._
+_AC-031..037 (widgets de las tandas 10b..10d) siguen en `docs/architecture/widgets-v1.md` y se pasan aquí al construir cada tanda._
+
+**AC-028 (FR-013, W3)** Given una carga de CPU de 30 s en la PC, When se mira Inicio, Then la línea de CPU acompaña al Administrador de tareas (diferencia ≤ 10 puntos); el historial cubre 10 min (300 muestras a 2 s) y sin dato no se dibuja nada.
+
+**AC-029 (FR-015, W5)** Given la PC sin internet, When pasan 2 min, Then el encabezado dice «sin datos del clima» (o marca «viejo» el último dato pasados 30 min) y el resto de Inicio sigue igual.
+
+**AC-030 (FR-019, W9)** Given un temporizador en marcha y la pantalla atenuada, When llega a cero, Then el teléfono vibra, suena y enciende la pantalla (lo dispara el nativo, no el WebView).
 
 **AC-038 (D-010, T-26)** Given un atajo `programa` o `url` nuevo, o con el programa, los argumentos, la url o el logo cambiados en `acciones.json`, When el Señor lo toca en el teléfono, Then Cloto no ejecuta nada, responde «confirmar-en-pc» y abre en la PC la ventana VEN-003 con el comando completo; solo después de «Permitir» y un toque nuevo se ejecuta (integridad-v1 §4).
 

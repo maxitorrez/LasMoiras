@@ -8,6 +8,9 @@ import { abrirVentana, seriesAdb } from './emparejamiento/dialogo-pc.js';
 import { spawnSync } from 'node:child_process';
 import { PUERTO, RUTA_DISPOSITIVOS, RUTA_REGISTRO, RUTA_ACCIONES, RUTA_PANEL, EXPLORER, rutaAdb, RAIZ_DESARROLLOS, RUTA_SERVIDORES, RUTA_CONFIRMADOS, CARPETA_LOGS_SERVIDORES, RUTA_CLAVE, RUTA_ACCIONES_CONFIRMADAS } from './config.js';
 import { crearClave, crearHuellas, huella } from './integridad/integridad.js';
+import { RUTA_WIDGETS } from './config.js';
+import { crearHistorial } from './widgets/historial.js';
+import { crearClima, leerConfigClima, obtenerJson, asegurarConfigWidgets } from './widgets/clima.js';
 import { crearPanel } from './acciones/panel.js';
 import { crearLogos } from './acciones/logos.js';
 import { crearCatalogo, atajosPanel } from './acciones/catalogo.js';
@@ -44,8 +47,22 @@ const emparejador = crearEmparejador({
 const muestreador = process.env.LASMOIRAS_SIN_MUESTREO === '1' ? { ultimo: () => null, detener() {} }
   : crearMuestreador({ avisar: (m) => registro.anotar({ tipo: 'metricas', detalle: m, resultado: 'aviso' }) });
 const estadoPC = crearEstadoPC({ muestreo: muestreador.ultimo });
-estadoPC.actualizar();
-setInterval(() => { estadoPC.actualizar(); }, 2000).unref();
+// W3 (FR-013): cada muestra de FR-002 entra al anillo de 300 (10 min)
+const historial = crearHistorial();
+const muestrear = async () => { await estadoPC.actualizar(); const p = estadoPC.pc(); historial.agregar({ ts: Date.now(), cpu: p.cpu, ram: p.ram, gpu: p.gpu, red: p.red }); };
+muestrear();
+setInterval(() => { muestrear(); }, 2000).unref();
+// W5 (FR-015): open-meteo solo si un teléfono habló en los últimos 60 s (widgets-v1 §1)
+let ultimoContacto = 0;
+try { asegurarConfigWidgets({ ruta: RUTA_WIDGETS }); } catch (e) { registro.anotar({ tipo: 'widgets', detalle: 'no se pudo crear widgets.json: ' + e.message, resultado: 'aviso' }); }
+const clima = crearClima({
+  config: () => leerConfigClima(RUTA_WIDGETS),
+  obtener: process.env.LASMOIRAS_SIN_INTERNET === '1' ? async () => { throw new Error('sin internet (prueba)'); } : (u) => obtenerJson(u),
+  activo: () => Date.now() - ultimoContacto < 60_000
+});
+setInterval(() => { clima.tick(); }, 60_000).unref();
+const widgets = { historial: historial.lista, clima: clima.dato };
+const alContacto = () => { const antes = ultimoContacto; ultimoContacto = Date.now(); if (Date.now() - antes >= 60_000) clima.tick(); };
 const sesiones = crearSesiones();
 const estado = () => ({ pc: estadoPC.pc(), sesiones: sesiones.lista() });
 const atropos = crearAtropos({ registro });   // permisos: el servidor le pasa los hooks y la decisión del teléfono
@@ -104,7 +121,7 @@ process.on('SIGINT', () => { cerrarTodo(); process.exit(0); });
 process.on('SIGTERM', () => { cerrarTodo(); process.exit(0); });
 process.on('exit', cerrarTodo);
 
-const srv = crearServidor({ dispositivos: almacen.listar, tokenHooks, registro, estado, alHook, atropos, acciones, panel, logos, desarrollos, version: VERSION, emparejador });
+const srv = crearServidor({ dispositivos: almacen.listar, tokenHooks, registro, estado, alHook, atropos, acciones, panel, logos, desarrollos, widgets, alContacto, version: VERSION, emparejador });
 srv.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `El puerto ${PUERTO} está ocupado.` : e.message); process.exit(1); });
 srv.listen(PUERTO, '127.0.0.1', () => {
   registro.anotar({ tipo: 'arranque', detalle: `v${VERSION} en 127.0.0.1:${PUERTO}`, resultado: 'ok' });

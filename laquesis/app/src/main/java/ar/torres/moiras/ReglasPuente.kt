@@ -19,6 +19,9 @@ object ReglasPuente {
     private const val PANEL = "/api/v1/panel"
     private const val LOGOS = "/api/v1/logos"
     private const val DESARROLLOS = "/api/v1/desarrollos"
+    private const val ESTADO = "/api/v1/estado"
+    private const val HISTORIAL = "/api/v1/estado/historial"
+    private const val CLIMA = "/api/v1/clima"
     private val DES_ACCION = Regex("""^/api/v1/desarrollos/[A-Za-z0-9][A-Za-z0-9._-]{0,63}/(claude|vscode|servidor)$""")
 
     /** Solo GET/POST a rutas de la API v1 de Cloto, sin «..», consulta ni dominio. */
@@ -35,6 +38,9 @@ object ReglasPuente {
         // Desarrollos (desarrollos v1 §4): la lista y las tres acciones por id; nada más
         if (ruta.startsWith(DESARROLLOS)) return (metodo == "GET" && ruta == DESARROLLOS) ||
             (metodo == "POST" && DES_ACCION.matches(ruta) && !ruta.contains(".."))
+        // Estado e historial (W3) y clima (W5): solo leer, por la ruta exacta (widgets v1 §1)
+        if (ruta.startsWith(ESTADO)) return metodo == "GET" && (ruta == ESTADO || ruta == HISTORIAL)
+        if (ruta.startsWith(CLIMA)) return metodo == "GET" && ruta == CLIMA
         if (!RUTA.matches(ruta) || ruta.contains("..")) return false
         // Emparejamientos: solo crear y confirmar (protocolo v1 §4); ya no hay consulta por id.
         if (ruta.startsWith("/api/v1/emparejamientos/")) return metodo == "POST" && CONFIRMAR.matches(ruta)
@@ -56,6 +62,9 @@ object ReglasPuente {
     }
 
     /** Cuerpo de una acción: exactamente {} o {confirmacion: token} (acciones v1 §3). */
+    /** W9 (widgets v1): el temporizador nativo acepta de 1 s a 3 h. */
+    fun segundosTemporizadorValidos(s: Int): Boolean = s in 1..3 * 3600
+
     fun cuerpoAccionValido(cuerpo: String): Boolean {
         val j = try { JSONObject(cuerpo) } catch (e: Exception) { return false }
         val claves = j.keys().asSequence().toSet()
