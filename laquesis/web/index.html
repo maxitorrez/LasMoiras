@@ -88,6 +88,31 @@
 
   <!-- Tablero (widgets-v1 §2): la 10a trae W9; W4, W7, W8 y W10 llegan en las tandas siguientes -->
   <section id="vista-tablero" class="vista tablero" aria-label="Tablero" hidden>
+    <!-- W4 (FR-014): los 5 procesos que más usan; cerrar = doble toque, solo los que la PC marca cerrables -->
+    <section class="procesos" aria-labelledby="procesos-titulo">
+      <header class="procesos-cabeza">
+        <h2 id="procesos-titulo">Procesos</h2>
+        <div class="procesos-orden" role="group" aria-label="Ordenar por">
+          <button class="procesos-por" data-por="cpu" aria-pressed="true">CPU</button>
+          <button class="procesos-por" data-por="ram" aria-pressed="false">RAM</button>
+          <button id="procesos-todos" class="procesos-por">Ver todos</button>
+        </div>
+      </header>
+      <ol id="procesos-lista" class="procesos-lista"></ol>
+      <p id="procesos-vacio" class="procesos-vacio" hidden>sin datos de procesos</p>
+    </section>
+    <!-- W4 «Ver todos» (decisión del Señor, 2026-12-10): programas de la sesión agrupados por nombre, por RAM -->
+    <section id="todos" class="todos" aria-labelledby="todos-titulo" hidden>
+      <header class="procesos-cabeza">
+        <h2 id="todos-titulo">Todos los programas</h2>
+        <div class="procesos-orden">
+          <button id="todos-actualizar" class="procesos-por">Actualizar</button>
+          <button id="todos-volver" class="procesos-por">Volver</button>
+        </div>
+      </header>
+      <ol id="todos-lista" class="procesos-lista todos-lista"></ol>
+      <p id="todos-vacio" class="procesos-vacio" hidden>cargando…</p>
+    </section>
     <section class="temporizador" aria-label="Temporizador">
       <svg class="temp-anillo" viewBox="0 0 120 120" aria-hidden="true">
         <circle class="temp-fondo" cx="60" cy="60" r="52"/>

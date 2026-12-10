@@ -81,8 +81,37 @@ body.sin-conexion .urdimbre, body.sin-conexion .trama, body.sin-conexion .pesa {
 .traza { display: block; width: 100%; height: 14px; margin-top: 2px; overflow: visible; }
 .traza polyline { fill: none; stroke: var(--barro-claro); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .traza circle { fill: var(--lana); }
-/* W9: temporizador del Tablero */
-.vista.tablero { display: grid; place-items: center; padding: 12px 16px; }
+/* W9: temporizador del Tablero; W4 a su izquierda */
+.vista.tablero { display: grid; grid-template-columns: 330px auto; justify-content: center; align-items: center; gap: 24px; padding: 12px 16px; }
+.tablero .temp-anillo { width: 170px; height: 170px; }
+.tablero .temporizador { grid-template-columns: 170px auto; }
+/* W4: procesos */
+.procesos { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.procesos-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.procesos-cabeza h2 { margin: 0; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--tenue); font-weight: 600; }
+.procesos-cabeza h2.viejo::after { content: ' · viejo'; letter-spacing: 0; text-transform: none; }
+.procesos-orden { display: flex; gap: 4px; }
+.procesos-por { min-height: 36px; padding: 0 12px; border: 1px solid var(--linea); border-radius: var(--r); color: var(--tenue); font-weight: 600; }
+.procesos-por[aria-pressed="true"] { color: var(--lana); border-color: var(--lana); }
+.procesos-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.proceso { display: grid; grid-template-columns: 1fr auto 86px; align-items: center; gap: 10px; min-height: 44px; padding: 0 4px 0 10px; border: 1px solid var(--linea); border-radius: 8px; }
+.proceso-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lana); }
+.proceso-valor { font-variant-numeric: tabular-nums; color: var(--tenue); font-size: 13px; }
+.proceso-cerrar { min-height: 36px; border: 1px solid var(--linea); border-radius: 8px; color: var(--tenue); font-weight: 600; font-size: 13px; }
+.proceso-cerrar.confirmar { border-color: var(--granada-texto); color: var(--granada-texto); }
+.proceso-cerrar:disabled { opacity: .5; }
+.proceso-fijo { font-size: 12px; color: var(--gris-hilo); text-align: center; }
+.procesos-vacio { margin: 0; color: var(--tenue); font-size: 13px; }
+/* W4 «Ver todos»: hoja sobre el Tablero, con desplazamiento */
+.vista.tablero { position: relative; }
+.todos { position: absolute; inset: 0; z-index: 3; background: var(--lana-oscura); display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
+.todos[hidden] { display: none; }
+.todos-lista { overflow-y: auto; flex: 1; min-height: 0; padding-right: 4px; }
+.grupo { display: grid; grid-template-columns: 1fr auto 86px; align-items: center; gap: 10px; min-height: 44px; padding: 0 4px 0 10px; border: 1px solid var(--linea); border-radius: 8px; color: var(--lana); text-align: left; width: 100%; }
+.grupo-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grupo-cuantos { color: var(--tenue); font-size: 12px; margin-left: 6px; }
+.grupo-abrir { font-size: 12px; color: var(--tenue); text-align: center; }
+.todos-lista .proceso.hijo { margin-left: 24px; }
 .temporizador { display: grid; grid-template-columns: 200px auto; grid-template-rows: auto auto; gap: 14px 28px; align-items: center; }
 .temp-anillo { grid-column: 1; grid-row: 1 / span 2; width: 200px; height: 200px; transform: rotate(-90deg); }
 .temp-anillo circle { fill: none; stroke-width: 7; }

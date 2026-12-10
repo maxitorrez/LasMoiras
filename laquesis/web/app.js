@@ -14,6 +14,13 @@ const demo = {
   historial: Array.from({ length: 300 }, (_, i) => ({ ts: i, cpu: 30 + 18 * Math.sin(i / 17) + (i % 7), ram: 58 + 4 * Math.sin(i / 60), gpu: 10 + 8 * Math.sin(i / 9), red: 1.5 + Math.sin(i / 5) })),
   clima: { ciudad: 'Buenos Aires', temperatura: 27.4, descripcion: 'Parcialmente nublado', maxima: 30.1, minima: 19.8, ts: Date.now() },
   multimedia: { app: 'Spotify', titulo: 'Clair de Lune', artista: 'Claude Debussy', estado: 'reproduciendo', pos: 132, fin: 301, tapa: null, ts: Date.now() },
+  procesos: { cpu: [
+    { pid: 8124, nombre: 'chrome', cpu: 18.4, ramMb: 612, cerrable: true }, { pid: 4410, nombre: 'Code', cpu: 9.1, ramMb: 980, cerrable: true },
+    { pid: 1204, nombre: 'svchost', cpu: 4.2, ramMb: 88, cerrable: false }, { pid: 9930, nombre: 'Obsidian', cpu: 2.7, ramMb: 410, cerrable: true },
+    { pid: 21320, nombre: 'node', cpu: 1.1, ramMb: 95, cerrable: false } ], ram: [
+    { pid: 4410, nombre: 'Code', cpu: 9.1, ramMb: 980, cerrable: true }, { pid: 8124, nombre: 'chrome', cpu: 18.4, ramMb: 612, cerrable: true },
+    { pid: 9930, nombre: 'Obsidian', cpu: 2.7, ramMb: 410, cerrable: true }, { pid: 7712, nombre: 'ollama', cpu: 0.4, ramMb: 360, cerrable: true },
+    { pid: 3300, nombre: 'MsMpEng', cpu: 0.9, ramMb: 240, cerrable: false } ], ts: Date.now() },
   cuotas: { cinco: { usado: 42, reinicia: Date.now() + 2.5 * 3600_000 }, siete: { usado: 18, reinicia: Date.now() + 4 * 86400_000 }, ts: Date.now() },
   sesiones: [
     { id: 's1', proyecto: 'LasMoiras', estado: 'espera', detalle: 'te espera', tiempo: '0:12', subagentes: [
@@ -122,7 +129,114 @@ async function pedirWidgets(conClima) {
     if (c.status === 200 && c.verificada && c.datos && typeof c.datos === 'object') { demo.clima = c.datos; pintarClima(); }
   }
   if (!$('#vista-claude').hidden && vueltasWidgets % 15 === 1) await pedirCuotas();   // W1: cada 30 s mientras se mira la pestaña Claude
+  if (!$('#vista-tablero').hidden && vueltasWidgets % 3 === 1) await pedirProcesos();   // W4: cada 6 s mientras se mira el Tablero
 }
+
+// W4 (FR-014): procesos que más usan. Cerrar = doble toque con token de 5 s; el teléfono solo manda el pid.
+const procesosVista = { por: 'cpu', conf: new Map() };   // pid → { token, hasta, t }
+const PROCESOS_VIEJO_MS = 15_000;
+async function pedirProcesos() {
+  const r = await Moiras.api('GET', '/api/v1/procesos');
+  if (r.status === 200 && r.verificada && r.datos && typeof r.datos === 'object') { demo.procesos = r.datos; pintarProcesos(); }
+}
+const valorProceso = (p) => (procesosVista.por === 'cpu'
+  ? p.cpu.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %'
+  : (p.ramMb >= 1024 ? (p.ramMb / 1024).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' GB' : p.ramMb + ' MB'));
+function pintarProcesos() {
+  const d = demo.procesos; const lista = $('#procesos-lista'); lista.replaceChildren();
+  const filas = d && !d.sinDatos && Array.isArray(d[procesosVista.por]) ? d[procesosVista.por].filter((p) => p && Number.isInteger(p.pid) && typeof p.nombre === 'string' && Number.isFinite(p.cpu) && Number.isFinite(p.ramMb)) : [];
+  $('#procesos-vacio').hidden = filas.length > 0;
+  $('#procesos-titulo').classList.toggle('viejo', !!(d && Number.isFinite(d.ts) && Date.now() + desfase - d.ts > PROCESOS_VIEJO_MS));
+  for (const p of filas) lista.append(filaProceso(p, valorProceso(p)));
+}
+const procesoValido = (p) => p && Number.isInteger(p.pid) && typeof p.nombre === 'string' && Number.isFinite(p.cpu) && Number.isFinite(p.ramMb);
+const textoRam = (mb) => (mb >= 1024 ? (mb / 1024).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' GB' : mb + ' MB');
+function filaProceso(p, valor, cls = 'proceso') {
+  const li = el('li', cls);
+  li.append(el('span', 'proceso-nombre', p.nombre), el('span', 'proceso-valor', valor));
+  if (p.cerrable === true) {
+    const b = el('button', 'proceso-cerrar', 'Cerrar');
+    b.setAttribute('aria-label', 'Cerrar ' + p.nombre);
+    const c = procesosVista.conf.get(p.pid);
+    if (c && Date.now() < c.hasta) { b.classList.add('confirmar'); b.textContent = '¿Seguro?'; b.setAttribute('aria-label', 'Tocá de nuevo para cerrar ' + p.nombre); }
+    b.addEventListener('click', () => cerrarProceso(p, b));
+    li.append(b);
+  } else {
+    const f = el('span', 'proceso-fijo', 'sistema'); f.title = 'Protegido: no se cierra desde el teléfono'; li.append(f);
+  }
+  return li;
+}
+// «Ver todos»: a pedido (al abrir, con «Actualizar» y tras cerrar uno); grupos por nombre, de más a menos RAM
+const todosVista = { datos: null, abiertos: new Set() };
+async function pedirTodos() {
+  if (!REAL) { todosVista.datos = demoTodos(); return pintarTodos(); }
+  $('#todos-vacio').hidden = false; $('#todos-vacio').textContent = 'cargando…';
+  const r = await Moiras.api('GET', '/api/v1/procesos/todos');
+  if (r.status === 200 && r.verificada && r.datos && Array.isArray(r.datos.grupos)) { todosVista.datos = r.datos; pintarTodos(); }
+  else { $('#todos-vacio').textContent = 'la PC no respondió'; }
+}
+function demoTodos() {
+  const vistos = new Map();
+  for (const p of [...demo.procesos.cpu, ...demo.procesos.ram, { pid: 26544, nombre: 'Notepad', cpu: 0, ramMb: 65, cerrable: true }, { pid: 8125, nombre: 'chrome', cpu: 0.3, ramMb: 140, cerrable: true }]) vistos.set(p.pid, p);
+  const grupos = new Map();
+  for (const p of vistos.values()) { const g = grupos.get(p.nombre) ?? { nombre: p.nombre, ramMb: 0, cpu: 0, procesos: [] }; g.ramMb += p.ramMb; g.cpu += p.cpu; g.procesos.push(p); grupos.set(p.nombre, g); }
+  return { grupos: [...grupos.values()].sort((a, b) => b.ramMb - a.ramMb), ts: Date.now() };
+}
+function pintarTodos() {
+  const lista = $('#todos-lista'); lista.replaceChildren();
+  const grupos = (todosVista.datos?.grupos ?? []).filter((g) => g && typeof g.nombre === 'string' && Array.isArray(g.procesos));
+  $('#todos-vacio').hidden = grupos.length > 0; if (!grupos.length) $('#todos-vacio').textContent = 'sin datos de procesos';
+  for (const g of grupos) {
+    const procs = g.procesos.filter(procesoValido);
+    if (procs.length === 1) { lista.append(filaProceso(procs[0], textoRam(procs[0].ramMb))); continue; }
+    const abierto = todosVista.abiertos.has(g.nombre);
+    const li = el('li'); const b = el('button', 'grupo');
+    const nombre = el('span', 'grupo-nombre', g.nombre); nombre.append(el('span', 'grupo-cuantos', '×' + procs.length));
+    b.append(nombre, el('span', 'proceso-valor', textoRam(g.ramMb)), el('span', 'grupo-abrir', abierto ? 'ocultar' : 'ver'));
+    b.setAttribute('aria-expanded', String(abierto));
+    b.addEventListener('click', () => { if (abierto) todosVista.abiertos.delete(g.nombre); else todosVista.abiertos.add(g.nombre); pintarTodos(); });
+    li.append(b); lista.append(li);
+    if (abierto) for (const p of procs) lista.append(filaProceso(p, textoRam(p.ramMb), 'proceso hijo'));
+  }
+}
+function repintarProcesos() { pintarProcesos(); if (!$('#todos').hidden) pintarTodos(); }
+$('#procesos-todos').addEventListener('click', () => { $('#todos').hidden = false; pedirTodos(); });
+$('#todos-volver').addEventListener('click', () => { $('#todos').hidden = true; });
+$('#todos-actualizar').addEventListener('click', pedirTodos);
+async function cerrarProceso(p, b) {
+  if (b.disabled) return;
+  Moiras.vibrar(20);
+  const c = procesosVista.conf.get(p.pid);
+  const token = c && Date.now() < c.hasta ? c.token : null;
+  if (!REAL) {   // prototipo: misma secuencia sin PC
+    if (!token) { procesosVista.conf.set(p.pid, { token: 'demo', hasta: Date.now() + 5000, t: setTimeout(() => { procesosVista.conf.delete(p.pid); repintarProcesos(); }, 5000) }); return repintarProcesos(); }
+    clearTimeout(c.t); procesosVista.conf.delete(p.pid); avisar('Cerrado: ' + p.nombre);
+    for (const k of ['cpu', 'ram']) demo.procesos[k] = demo.procesos[k].filter((x) => x.pid !== p.pid);
+    if (todosVista.datos) for (const g of todosVista.datos.grupos) g.procesos = g.procesos.filter((x) => x.pid !== p.pid);
+    if (todosVista.datos) todosVista.datos.grupos = todosVista.datos.grupos.filter((g) => g.procesos.length);
+    return repintarProcesos();
+  }
+  b.disabled = true;
+  const r = await Moiras.api('POST', '/api/v1/procesos/' + p.pid + '/cerrar', token ? { confirmacion: token } : {});
+  b.disabled = false;
+  if (c) { clearTimeout(c.t); procesosVista.conf.delete(p.pid); }
+  const d = r.datos || {};
+  if (r.status === 0 || !r.verificada) { avisar('No se pudo: la PC no respondió'); return repintarProcesos(); }
+  if (r.status === 200 && d.resultado === 'requiere-confirmacion' && typeof d.confirmacion === 'string') {
+    procesosVista.conf.set(p.pid, { token: d.confirmacion, hasta: Date.now() + 5000, t: setTimeout(() => { procesosVista.conf.delete(p.pid); repintarProcesos(); }, 5000) });
+    return repintarProcesos();
+  }
+  if (r.status === 200 && d.resultado === 'hecho') { Moiras.vibrar(15); avisar('Cerrado: ' + p.nombre); pedirProcesos(); if (!$('#todos').hidden) pedirTodos(); return; }
+  const motivo = r.status === 200 && d.resultado === 'fallo' ? (d.detalle || 'falló')
+    : { 403: 'ese proceso está protegido', 404: 'ese proceso ya no existe', 409: 'la confirmación venció; tocá de nuevo', 429: 'demasiados toques seguidos' }[r.status] ?? 'respuesta inesperada (' + r.status + ')';
+  avisar('No se pudo cerrar ' + p.nombre + ': ' + motivo);
+  repintarProcesos();
+}
+document.querySelectorAll('.procesos-por[data-por]').forEach((b) => b.addEventListener('click', () => {
+  procesosVista.por = b.dataset.por;
+  document.querySelectorAll('.procesos-por[data-por]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  pintarProcesos();
+}));
 
 // W6 (FR-016): lo que suena en la PC, sobre la botonera (play/pausa y siguiente ya están en la botonera)
 const minSeg = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -535,6 +649,7 @@ function mostrar(vista) {
   if (vista !== 'sesion') ultimaPestana = vista;
   if (vista === 'desarrollos') pedirDesarrollos();
   if (vista === 'claude') pedirCuotas();
+  if (vista === 'tablero' && REAL) pedirProcesos();
 }
 async function pedirCuotas() {
   if (!REAL) return pintarCuotas();
@@ -712,8 +827,8 @@ $('#temp-cancelar').addEventListener('click', () => terminarTemporizador(true));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pintarTemporizador(); });
 
 reloj(); setInterval(reloj, 15000); pintarTemporizador(); pintarClima();
-if (REAL) { demo.cuotas = null; demo.multimedia = null; }   // en modo real nunca se muestran datos de demostración
-pintarCuotas(); pintarSonando();
+if (REAL) { demo.cuotas = null; demo.multimedia = null; demo.procesos = null; }   // en modo real nunca se muestran datos de demostración
+pintarCuotas(); pintarSonando(); pintarProcesos();
 metricas(); acciones(); pintarPanel(); hilos($('#telar-inicio'), 5); hilos($('#telar-claude'), 6); desarrollos(); panelSesion();
 if (ESTADO === 'emparejar') {
   mostrar('emparejar'); document.querySelector('.pestanas').hidden = true;

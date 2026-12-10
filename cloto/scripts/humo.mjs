@@ -162,6 +162,14 @@ try {
   const med = await firmado({ ruta: '/api/v1/multimedia' });
   const medJ = JSON.parse(med.cuerpo);
   anotar('W6: multimedia responde (sinDatos o título)', med.status === 200 && (medJ.sinDatos === true || typeof medJ.titulo === 'string'), true);
+  const pro = await firmado({ ruta: '/api/v1/procesos' });
+  const proJ = JSON.parse(pro.cuerpo);
+  anotar('W4: procesos responde (sinDatos o listas)', pro.status === 200 && (proJ.sinDatos === true || (Array.isArray(proJ.cpu) && Array.isArray(proJ.ram))), true);
+  const tod = await firmado({ ruta: '/api/v1/procesos/todos' });
+  const todJ = JSON.parse(tod.cuerpo);
+  anotar('W4: «Ver todos» trae grupos reales sin rutas', tod.status === 200 && Array.isArray(todJ.grupos) && todJ.grupos.length > 0 && !tod.cuerpo.includes('Desarrollos'), true);
+  anotar('W4: el propio Cloto figura en «Ver todos» sin botón', todJ.grupos?.flatMap((g) => g.procesos).find((p) => p.pid === hijo.pid)?.cerrable, false);
+  anotar('W4: cerrar el propio Cloto → 403 protegido', (await firmado({ metodo: 'POST', ruta: `/api/v1/procesos/${hijo.pid}/cerrar` })).status, 403);
   anotar('widgets.json creado con CABA', JSON.parse(readFileSync(join(datos, 'widgets.json'), 'utf8')).clima?.latitud, -34.6037);
   // M-1: sin confirmar en la PC, programa y url llegan marcados; teclas no
   anotar('M-1: web y atajos sin confirmar llevan confirmada:false', conPanel.acciones.filter((a) => a.tipo === 'programa' || a.tipo === 'url').every((a) => a.confirmada === false), true);

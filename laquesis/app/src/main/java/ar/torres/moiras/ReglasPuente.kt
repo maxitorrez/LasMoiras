@@ -23,7 +23,8 @@ object ReglasPuente {
     private const val HISTORIAL = "/api/v1/estado/historial"
     private const val CLIMA = "/api/v1/clima"
     private val DETALLE = Regex("""^/api/v1/sesiones/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/detalle$""")
-    private val DES_ACCION = Regex("""^/api/v1/desarrollos/[A-Za-z0-9][A-Za-z0-9._-]{0,63}/(claude|vscode|servidor)$""")
+    private val CERRAR_PROCESO = Regex("""^/api/v1/procesos/[0-9]{1,7}/cerrar$""")
+    private val DES_ACCION =Regex("""^/api/v1/desarrollos/[A-Za-z0-9][A-Za-z0-9._-]{0,63}/(claude|vscode|servidor)$""")
 
     /** Solo GET/POST a rutas de la API v1 de Cloto, sin «..», consulta ni dominio. */
     fun permitida(metodo: String, ruta: String): Boolean {
@@ -42,6 +43,9 @@ object ReglasPuente {
         // Estado e historial (W3) y clima (W5): solo leer, por la ruta exacta (widgets v1 §1)
         if (ruta.startsWith(ESTADO)) return metodo == "GET" && (ruta == ESTADO || ruta == HISTORIAL)
         if (ruta.startsWith(CLIMA)) return metodo == "GET" && ruta == CLIMA
+        // Procesos (W4): la lista por GET exacto; cerrar solo por pid numérico (el cuerpo se valida abajo)
+        if (ruta.startsWith("/api/v1/procesos")) return (metodo == "GET" && (ruta == "/api/v1/procesos" || ruta == "/api/v1/procesos/todos")) ||
+            (metodo == "POST" && CERRAR_PROCESO.matches(ruta))
         // Lo que suena en la PC (W6): solo leer
         if (ruta.startsWith("/api/v1/multimedia")) return metodo == "GET" && ruta == "/api/v1/multimedia"
         // Cuotas de Claude (W1): solo leer, por la ruta exacta
@@ -116,6 +120,8 @@ object ReglasPuente {
         if (!permitida(metodo, ruta)) return false
         if (DECISION.matches(ruta)) return cuerpo != null && cuerpoDecisionValido(cuerpo)
         if (ACCION.matches(ruta)) return cuerpo != null && cuerpoAccionValido(cuerpo)
+        // Cerrar un proceso (W4): el mismo doble toque que las acciones, {} o {confirmacion}
+        if (CERRAR_PROCESO.matches(ruta)) return cuerpo != null && cuerpoAccionValido(cuerpo)
         if (ruta == PANEL) return cuerpo != null && cuerpoPanelValido(cuerpo)
         // Acciones de un desarrollo: el cuerpo es exactamente {} (ningún dato viaja desde la interfaz)
         if (DES_ACCION.matches(ruta)) return cuerpo != null && (try { JSONObject(cuerpo).length() == 0 } catch (e: Exception) { false })

@@ -57,6 +57,16 @@ Base: catálogo de PhoneBox (README, 2026-12-09). Se toma la idea, no el código
 - AC-036 W8: un push con CI fallido aparece en granada en ≤ 5 min.
 - AC-037 W10: marcar una casilla en un RESUMEN la saca del widget en ≤ 1 min.
 
+## 5b. Precisiones de construcción de W4 (10c, 2026-12-10)
+
+- **Fuente:** un segundo ayudante por líneas (`cloto/src/widgets/procesos.ps1`, mismo `crearAyudante`), no el muestreador: se lanza recién con el primer pedido (sin teléfono no corre) y una consulta lenta no demora las teclas de la botonera. Órdenes fijas: `procesos`, `info <pid>`, `cerrar <pid> <inicio>`.
+- **Datos:** `Win32_PerfFormattedData_PerfProc_Process` (CPU ÷ procesadores lógicos, memoria privada) + `Win32_Process` (sesión, línea de comandos, inicio). La línea de comandos y la ruta **nunca salen de la PC**: solo deciden la exclusión. Al teléfono: `pid`, `nombre`, `cpu` %, `ramMb`, `cerrable`; dos listas de 5 (`cpu`, `ram`) y `ts`.
+- **Exclusión (T-25), más estricta que la lista del contrato:** PID 0/4, el propio Cloto; **todo proceso de la sesión 0** (servicios y sistema); por nombre `csrss`, `winlogon`, `wininit`, `smss`, `lsass`, `services`, `svchost`, `dwm`, `fontdrvhost`, `sihost`, `explorer`, `Registry`, `Memory Compression`; por línea de comandos o ruta dentro de `\Desarrollos\LasMoiras\`, `\Desarrollos\ProyectoHades\`, `\Desarrollos\PanelAres\` o `\ares-desktop\` (Cloto, vigilante, muestreador, ayudantes, HADES con sus procesos de escucha, PanelAres). Sin línea de comandos legible (otro usuario o elevado) → no cerrable. Los excluidos se muestran sin botón.
+- **Cerrar:** el teléfono manda solo el pid. 1.er toque: Cloto lee el proceso en ese momento (`info`), rechaza si está protegido (403) o no existe (404) y entrega un token de 5 s atado a dispositivo + pid + **instante de inicio**. 2.º toque con el token: el ayudante cierra solo si el pid sigue teniendo ese mismo inicio (un pid reutilizado no se cierra) con `Stop-Process -Force` (equivale a «Finalizar tarea» forzado: lo no guardado se pierde; la protección es el doble toque). Todo queda en `registro.jsonl` con el nombre del proceso. Rutas con efecto: aplica T-22.
+
+- **«Ver todos» (decisión del Señor, 2026-12-10, tras la primera prueba: el Bloc de notas y Cloto no entraban en el top 5):** botón en la tarjeta que abre una hoja con todos los procesos de las sesiones de usuario (la sesión 0 no se lista), agrupados por nombre y ordenados por RAM, con desplazamiento; un grupo de varios procesos se despliega y cada proceso se cierra por separado con el mismo doble toque. Se pide solo al abrir la hoja, con «Actualizar» y tras cerrar uno (orden `todos`, ruta `GET /api/v1/procesos/todos`, tope de 500 procesos); nunca en el sondeo.
+- **Headroom protegido (decisión del Señor, 2026-12-10):** el proxy de Claude Code y el MCP de Headroom (`\headroom-ai\`, `headroom.exe`) se muestran como «sistema».
+
 ## 6. Abierto
 
 - W1 depende de que Claude Code entregue datos de uso localmente; se verifica con un fixture real al empezar 10b.

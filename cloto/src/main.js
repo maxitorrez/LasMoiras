@@ -11,6 +11,7 @@ import { crearClave, crearHuellas, huella } from './integridad/integridad.js';
 import { RUTA_WIDGETS, RUTA_CUOTAS } from './config.js';
 import { leerCuotas } from './widgets/cuotas.js';
 import { crearMultimedia } from './widgets/multimedia.js';
+import { crearProcesos, SCRIPT_PROCESOS } from './widgets/procesos.js';
 import { crearHistorial } from './widgets/historial.js';
 import { rutaTranscriptValida, leerDetalle } from './sesiones/detalle.js';
 import { crearClima, leerConfigClima, obtenerJson, asegurarConfigWidgets } from './widgets/clima.js';
@@ -83,6 +84,14 @@ const ayudante = process.env.LASMOIRAS_SIN_AYUDANTE === '1' ? { orden: async () 
 const multimedia = crearMultimedia({ ayudante, activo: () => Date.now() - ultimoContacto < 60_000 });
 setInterval(() => { multimedia.tick(); }, 2000).unref();
 widgets.multimedia = multimedia.dato;
+// W4 (FR-014, T-25): procesos por un ayudante propio (se lanza con el primer pedido), cada 5 s y solo con teléfono activo
+const ayudanteProcesos = process.env.LASMOIRAS_SIN_AYUDANTE === '1' ? { orden: async () => null, detener() {} }
+  : crearAyudante({ args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT_PROCESOS], plazoMs: 10_000, sondeoMs: 0, avisar: (m) => registro.anotar({ tipo: 'proceso', detalle: m, resultado: 'aviso' }) });
+const procesos = crearProcesos({ ayudante: ayudanteProcesos, activo: () => Date.now() - ultimoContacto < 60_000, pidPropio: process.pid, registro });
+setInterval(() => { procesos.tick(); }, 5000).unref();
+widgets.procesos = procesos.dato;
+widgets.cerrarProceso = procesos.cerrar;
+widgets.procesosTodos = procesos.todos;
 // M-1 (integridad-v1): lo que ejecuta programas vale solo con su huella HMAC confirmada en la PC
 const clave = crearClave({ ruta: RUTA_CLAVE, avisar: (m) => { console.warn('Aviso: ' + m); registro.anotar({ tipo: 'integridad', detalle: m, resultado: 'aviso' }); } });
 const acciones = crearAcciones({
@@ -124,6 +133,7 @@ function cerrarTodo() {
   atropos.cerrarTodo();   // los hooks abiertos reciben respuesta vacía: la terminal decide (BR-004)
   muestreador.detener();
   ayudante.detener();
+  ayudanteProcesos.detener();
   vigia?.cerrar();
   tuneles.cerrar();   // también los túneles de servidores (desarrollos-v1 §3)
   registro.vaciar();

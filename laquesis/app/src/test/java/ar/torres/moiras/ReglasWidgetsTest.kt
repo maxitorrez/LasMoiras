@@ -35,6 +35,25 @@ class ReglasWidgetsTest {
         assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/multimedia/x", null))
     }
 
+    // W4: lista por GET exacto; cerrar solo POST por pid numérico con {} o {confirmacion}
+    @Test fun procesos() {
+        assertTrue(ReglasPuente.solicitudPermitida("GET", "/api/v1/procesos", null))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos", "{}"))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/procesos/x", null))
+        assertTrue(ReglasPuente.solicitudPermitida("GET", "/api/v1/procesos/todos", null))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/todos", "{}"))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/procesos/todos/x", null))
+        assertTrue(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", "{}"))
+        assertTrue(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", """{"confirmacion":"abcdefghijklmnop_-12"}"""))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/procesos/1234/cerrar", null))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", null))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", """{"otra":1}"""))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/12a/cerrar", "{}"))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/12345678/cerrar", "{}"))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/../cerrar", "{}"))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/matar", "{}"))
+    }
+
     // W2: detalle de sesión solo por id con forma de UUID, solo GET
     @Test fun detalleDeSesion() {
         assertTrue(ReglasPuente.solicitudPermitida("GET", "/api/v1/sesiones/6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e/detalle", null))

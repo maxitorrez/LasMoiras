@@ -111,3 +111,43 @@ test('«Costo en la PC»: cada pedido firmado válido marca contacto del disposi
   await firmado(puerto, { ruta: '/api/v1/estado' });
   assert.deepEqual(contactos, ['d1']);
 });
+
+// W4 (FR-014, T-25): lista firmada y cerrar por pid; solo POST exacto; T-22 en el cierre
+test('W4: GET /api/v1/procesos y POST /api/v1/procesos/{pid}/cerrar llegan al módulo; lo demás 404', async (t) => {
+  const cierres = [];
+  const { puerto } = await levantar(t, { widgets: {
+    historial: () => [], clima: () => ({}),
+    procesos: () => ({ cpu: [{ pid: 9, nombre: 'p', cpu: 1, ramMb: 2, cerrable: true }], ram: [], ts: 1 }),
+    cerrarProceso: async (pid, cuerpo, disp) => { cierres.push([pid, cuerpo, disp]); return { status: 200, cuerpo: { resultado: 'requiere-confirmacion', confirmacion: 'x', vence: 2 } }; }
+  } });
+  const r = await firmado(puerto, { ruta: '/api/v1/procesos' });
+  assert.equal(r.status, 200); assert.ok(r.firmaOk); assert.equal(r.json.cpu[0].pid, 9);
+  const c = await firmado(puerto, { metodo: 'POST', ruta: '/api/v1/procesos/9/cerrar', cuerpo: '{}' });
+  assert.equal(c.status, 200); assert.ok(c.firmaOk); assert.equal(c.json.resultado, 'requiere-confirmacion');
+  assert.equal((await firmado(puerto, { metodo: 'POST', ruta: '/api/v1/procesos/9/cerrar', cuerpo: '{x' })).status, 400);
+  assert.equal((await firmado(puerto, { metodo: 'POST', ruta: '/api/v1/procesos', cuerpo: '{}' })).status, 404);
+  assert.equal((await firmado(puerto, { ruta: '/api/v1/procesos/9/cerrar' })).status, 404);
+  assert.equal((await firmado(puerto, { metodo: 'POST', ruta: '/api/v1/procesos/9/matar', cuerpo: '{}' })).status, 404);
+  assert.deepEqual(cierres, [['9', {}, 'd1']]);
+});
+
+test('W4 «Ver todos»: GET /api/v1/procesos/todos firmado → grupos; POST 404', async (t) => {
+  const { puerto } = await levantar(t, { widgets: { historial: () => [], clima: () => ({}), procesosTodos: async () => ({ grupos: [{ nombre: 'Notepad', ramMb: 65, cpu: 0, procesos: [] }], ts: 1 }) } });
+  const r = await firmado(puerto, { ruta: '/api/v1/procesos/todos' });
+  assert.equal(r.status, 200); assert.ok(r.firmaOk); assert.equal(r.json.grupos[0].nombre, 'Notepad');
+  assert.equal((await firmado(puerto, { metodo: 'POST', ruta: '/api/v1/procesos/todos', cuerpo: '{}' })).status, 404);
+});
+
+test('W4 T-22: cerrar con ts anterior al arranque de Cloto → 401 y no llega al módulo', async (t) => {
+  const arranque = Date.now(); let llamado = false;
+  const srv = crearServidor({
+    dispositivos: () => [{ id: 'd1', nombre: 'moto', credencial: K, revocado: false }], tokenHooks: 'k'.repeat(43), registro: { anotar() {} },
+    estado: () => ({}), version: 't', arranque,
+    widgets: { historial: () => [], clima: () => ({}), procesos: () => ({}), cerrarProceso: async () => { llamado = true; return { status: 200, cuerpo: {} }; } }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  t.after(() => new Promise((r) => { srv.closeAllConnections(); srv.close(r); }));
+  const puerto = srv.address().port; const ruta = '/api/v1/procesos/9/cerrar';
+  const r = await pedir(puerto, { metodo: 'POST', ruta, cuerpo: '{}', cabeceras: { authorization: cabeceraAutorizacion('d1', K, { metodo: 'POST', ruta, ts: arranque - 2000, nonce: nuevoNonce(), cuerpo: '{}' }) } });
+  assert.equal(r.status, 401); assert.equal(llamado, false);
+});

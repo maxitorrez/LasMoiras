@@ -10,7 +10,8 @@ const ID_PERMISO = /^\/api\/v1\/permisos\/([A-Za-z0-9_-]{1,64})\/decision$/;
 const RUTA_DETALLE = /^\/api\/v1\/sesiones\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/detalle$/;   // W2
 const RUTA_ACCION = /^\/api\/v1\/acciones\/([^/]{0,200})$/;   // el id lo valida el ejecutor contra el catálogo (404 si no es)
 const RUTA_DESARROLLO = /^\/api\/v1\/desarrollos\/([^/]{1,200})\/([^/]{1,40})$/;   // id y acción los valida el ejecutor (404)
-const CON_EFECTO = (ruta, metodo) => metodo === 'POST' && (RUTA_ACCION.test(ruta) || ID_PERMISO.test(ruta) || RUTA_DESARROLLO.test(ruta) || ruta === '/api/v1/panel');
+const RUTA_CERRAR = /^\/api\/v1\/procesos\/([^/]{1,20})\/cerrar$/;   // W4: el pid lo valida el módulo (404 si no es)
+const CON_EFECTO = (ruta, metodo) => metodo === 'POST' && (RUTA_ACCION.test(ruta) || ID_PERMISO.test(ruta) || RUTA_DESARROLLO.test(ruta) || RUTA_CERRAR.test(ruta) || ruta === '/api/v1/panel');
 export const EVENTOS_HOOK = new Set([
   'session-start', 'session-end', 'notification', 'stop', 'subagent-start', 'subagent-stop',
   'permission-request', 'pre-tool-use', 'post-tool-use', 'post-tool-use-failure'
@@ -160,6 +161,18 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
         if (widgets && ruta === '/api/v1/clima' && req.method === 'GET') return responder(200, widgets.clima());   // W5
         if (widgets?.cuotas && ruta === '/api/v1/claude/cuotas' && req.method === 'GET') return responder(200, widgets.cuotas());   // W1
         if (widgets?.multimedia && ruta === '/api/v1/multimedia' && req.method === 'GET') return responder(200, widgets.multimedia());   // W6
+        if (widgets?.procesos && ruta === '/api/v1/procesos' && req.method === 'GET') return responder(200, widgets.procesos());   // W4
+        if (widgets?.procesosTodos && ruta === '/api/v1/procesos/todos' && req.method === 'GET') return responder(200, await widgets.procesosTodos());   // W4 «Ver todos»
+        const mCerrar = widgets?.cerrarProceso && req.method === 'POST' ? RUTA_CERRAR.exec(ruta) : null;   // W4 (T-25): doble toque en el módulo
+        if (mCerrar) {
+          let cuerpo = {};
+          if (cuerpoCrudo.length > 0) {
+            try { cuerpo = JSON.parse(cuerpoCrudo.toString('utf8')); }
+            catch { return responder(400, { error: 'json-invalido', mensaje: 'JSON inválido.' }); }
+          }
+          const r = await widgets.cerrarProceso(mCerrar[1], cuerpo, ver.dispositivo.id);
+          return responder(r.status, r.cuerpo);
+        }
         const det = widgets?.detalle && req.method === 'GET' ? RUTA_DETALLE.exec(ruta) : null;   // W2 (T-24): solo ids con forma de UUID
         if (det) {
           const d = widgets.detalle(det[1]);
