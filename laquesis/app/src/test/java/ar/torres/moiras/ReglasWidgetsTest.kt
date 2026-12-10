@@ -28,6 +28,13 @@ class ReglasWidgetsTest {
         assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/claude/otra", null))
     }
 
+    // W6: lo que suena en la PC, solo GET exacto
+    @Test fun multimedia() {
+        assertTrue(ReglasPuente.solicitudPermitida("GET", "/api/v1/multimedia", null))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/multimedia", "{}"))
+        assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/multimedia/x", null))
+    }
+
     // W2: detalle de sesión solo por id con forma de UUID, solo GET
     @Test fun detalleDeSesion() {
         assertTrue(ReglasPuente.solicitudPermitida("GET", "/api/v1/sesiones/6d7dacbc-5dc8-44d3-aa75-ffbdaaf9fd3e/detalle", null))

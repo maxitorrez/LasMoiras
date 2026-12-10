@@ -95,6 +95,15 @@ test('W1: GET /api/v1/claude/cuotas firmado → cuotas; POST o sufijo 404', asyn
   assert.equal((await firmado(puerto, { ruta: '/api/v1/claude/cuotas/x' })).status, 404);
 });
 
+test('W6: GET /api/v1/multimedia firmado → dato; POST o sufijo 404', async (t) => {
+  const { puerto } = await levantar(t, { widgets: { historial: () => [], clima: () => ({}), multimedia: () => ({ titulo: 'Tema', estado: 'pausa' }) } });
+  const r = await firmado(puerto, { ruta: '/api/v1/multimedia' });
+  assert.equal(r.status, 200); assert.ok(r.firmaOk);
+  assert.deepEqual(r.json, { titulo: 'Tema', estado: 'pausa' });
+  assert.equal((await firmado(puerto, { metodo: 'POST', ruta: '/api/v1/multimedia', cuerpo: '{}' })).status, 404);
+  assert.equal((await firmado(puerto, { ruta: '/api/v1/multimedia/x' })).status, 404);
+});
+
 test('«Costo en la PC»: cada pedido firmado válido marca contacto del dispositivo; uno sin firma no', async (t) => {
   const { puerto, contactos } = await levantar(t);
   await pedir(puerto, { ruta: '/api/v1/estado' });

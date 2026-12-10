@@ -101,6 +101,21 @@ body.sin-conexion .urdimbre, body.sin-conexion .trama, body.sin-conexion .pesa {
 .temp-boton:disabled, .temp-preset:disabled { opacity: .4; }
 .discos { font-size: 13px; color: var(--tenue); font-variant-numeric: tabular-nums; }
 .discos b { color: var(--lana); font-weight: 600; }
+/* W6: lo que suena en la PC */
+/* Al pie del telar: en la columna lateral empujaba la botonera fuera de los 411 px de alto */
+.inicio { position: relative; }
+.inicio.con-sonando #telar-inicio { padding-bottom: 66px; }   /* el telar se acorta y la tarjeta va debajo */
+.sonando { position: absolute; left: 268px; bottom: 8px; width: min(380px, calc(100% - 284px)); z-index: 2; background: var(--lana-oscura); display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; border: 1px solid var(--linea); border-radius: 8px; min-width: 0; }
+.sonando[hidden] { display: none; }
+.sonando p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sonando-estado { font-size: 10px; color: var(--tenue); margin-right: 6px; }
+.sonando-titulo { font-weight: 600; font-size: 13px; color: var(--lana); }
+.sonando-artista { font-weight: 400; color: var(--tenue); }
+.sonando-tiempo { display: flex; align-items: center; gap: 8px; }
+.sonando-tiempo small { font-size: 11px; color: var(--tenue); font-variant-numeric: tabular-nums; flex: none; }
+.sonando-app { margin-left: auto; }
+.sonando-barra { flex: 1; height: 3px; border-radius: 2px; background: var(--linea); overflow: hidden; }
+.sonando-barra i { display: block; height: 100%; background: var(--tenue); }
 .acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
 .accion { min-height: 52px; border: 1px solid var(--linea); border-radius: var(--r); display: flex; align-items: center; gap: 7px; padding: 0 9px; font-size: 13px; text-align: left; white-space: nowrap; transition: border-color var(--t), background var(--t); }
 .accion:active { background: var(--lana-oscura-2); }

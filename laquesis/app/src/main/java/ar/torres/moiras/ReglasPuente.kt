@@ -42,6 +42,8 @@ object ReglasPuente {
         // Estado e historial (W3) y clima (W5): solo leer, por la ruta exacta (widgets v1 §1)
         if (ruta.startsWith(ESTADO)) return metodo == "GET" && (ruta == ESTADO || ruta == HISTORIAL)
         if (ruta.startsWith(CLIMA)) return metodo == "GET" && ruta == CLIMA
+        // Lo que suena en la PC (W6): solo leer
+        if (ruta.startsWith("/api/v1/multimedia")) return metodo == "GET" && ruta == "/api/v1/multimedia"
         // Cuotas de Claude (W1): solo leer, por la ruta exacta
         if (ruta.startsWith("/api/v1/claude")) return metodo == "GET" && ruta == "/api/v1/claude/cuotas"
         // Detalle de sesión (W2): solo leer, por id con forma de UUID

@@ -10,6 +10,7 @@ import { PUERTO, RUTA_DISPOSITIVOS, RUTA_REGISTRO, RUTA_ACCIONES, RUTA_PANEL, EX
 import { crearClave, crearHuellas, huella } from './integridad/integridad.js';
 import { RUTA_WIDGETS, RUTA_CUOTAS } from './config.js';
 import { leerCuotas } from './widgets/cuotas.js';
+import { crearMultimedia } from './widgets/multimedia.js';
 import { crearHistorial } from './widgets/historial.js';
 import { rutaTranscriptValida, leerDetalle } from './sesiones/detalle.js';
 import { crearClima, leerConfigClima, obtenerJson, asegurarConfigWidgets } from './widgets/clima.js';
@@ -78,6 +79,10 @@ const avisoAcciones = (m) => registro.anotar({ tipo: 'acciones', detalle: m, res
 const catalogo = crearCatalogo({ ruta: RUTA_ACCIONES, avisar: avisoAcciones });
 const ayudante = process.env.LASMOIRAS_SIN_AYUDANTE === '1' ? { orden: async () => null, micSilenciado: () => null, detener() {} }
   : crearAyudante({ avisar: avisoAcciones });
+// W6 (FR-016): lo que suena en la PC, por el mismo ayudante, cada 2 s y solo con un teléfono activo
+const multimedia = crearMultimedia({ ayudante, activo: () => Date.now() - ultimoContacto < 60_000 });
+setInterval(() => { multimedia.tick(); }, 2000).unref();
+widgets.multimedia = multimedia.dato;
 // M-1 (integridad-v1): lo que ejecuta programas vale solo con su huella HMAC confirmada en la PC
 const clave = crearClave({ ruta: RUTA_CLAVE, avisar: (m) => { console.warn('Aviso: ' + m); registro.anotar({ tipo: 'integridad', detalle: m, resultado: 'aviso' }); } });
 const acciones = crearAcciones({

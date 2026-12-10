@@ -13,6 +13,7 @@ const demo = {
   // W3 / W5 (widgets-v1): datos de demostración con la misma forma que la API
   historial: Array.from({ length: 300 }, (_, i) => ({ ts: i, cpu: 30 + 18 * Math.sin(i / 17) + (i % 7), ram: 58 + 4 * Math.sin(i / 60), gpu: 10 + 8 * Math.sin(i / 9), red: 1.5 + Math.sin(i / 5) })),
   clima: { ciudad: 'Buenos Aires', temperatura: 27.4, descripcion: 'Parcialmente nublado', maxima: 30.1, minima: 19.8, ts: Date.now() },
+  multimedia: { app: 'Spotify', titulo: 'Clair de Lune', artista: 'Claude Debussy', estado: 'reproduciendo', pos: 132, fin: 301, tapa: null, ts: Date.now() },
   cuotas: { cinco: { usado: 42, reinicia: Date.now() + 2.5 * 3600_000 }, siete: { usado: 18, reinicia: Date.now() + 4 * 86400_000 }, ts: Date.now() },
   sesiones: [
     { id: 's1', proyecto: 'LasMoiras', estado: 'espera', detalle: 'te espera', tiempo: '0:12', subagentes: [
@@ -113,12 +114,36 @@ async function pedirWidgets(conClima) {
   if (!$('#vista-inicio').hidden) {
     const h = await Moiras.api('GET', '/api/v1/estado/historial');
     if (h.status === 200 && h.verificada && Array.isArray(h.datos?.muestras)) { demo.historial = h.datos.muestras; metricas(); }
+    const m = await Moiras.api('GET', '/api/v1/multimedia');   // W6
+    if (m.status === 200 && m.verificada && m.datos && typeof m.datos === 'object') { demo.multimedia = m.datos; pintarSonando(); }
   }
   if (conClima) {
     const c = await Moiras.api('GET', '/api/v1/clima');
     if (c.status === 200 && c.verificada && c.datos && typeof c.datos === 'object') { demo.clima = c.datos; pintarClima(); }
   }
   if (!$('#vista-claude').hidden && vueltasWidgets % 15 === 1) await pedirCuotas();   // W1: cada 30 s mientras se mira la pestaña Claude
+}
+
+// W6 (FR-016): lo que suena en la PC, sobre la botonera (play/pausa y siguiente ya están en la botonera)
+const minSeg = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function pintarSonando() {
+  const caja = $('#sonando'); const d = demo.multimedia; caja.replaceChildren();
+  const hay = !!(d && !d.sinDatos && typeof d.titulo === 'string' && d.titulo);
+  caja.hidden = !hay; $('#vista-inicio').classList.toggle('con-sonando', hay);
+  if (!hay) return;
+  const icono = { reproduciendo: '▶', pausa: '❚❚', detenido: '■' }[d.estado] ?? '■';
+  // Dos líneas para no empujar la botonera: «▶ título · artista» y «barra  tiempo  app»
+  const l1 = el('p', 'sonando-titulo'); l1.append(el('span', 'sonando-estado', icono), d.titulo);
+  if (d.artista) l1.append(el('span', 'sonando-artista', ' · ' + d.artista));
+  const l2 = el('p', 'sonando-tiempo');
+  if (Number.isFinite(d.pos) && Number.isFinite(d.fin) && d.fin > 0) {
+    const barra = el('span', 'sonando-barra'); const i = el('i'); i.style.width = Math.min(100, (d.pos / d.fin) * 100) + '%'; barra.append(i);
+    l2.append(barra, el('small', null, `${minSeg(d.pos)} / ${minSeg(d.fin)}`));
+  }
+  l2.append(el('small', 'sonando-app', d.app || 'Multimedia'));
+  caja.append(l1, l2);
+  const estadoTxt = { reproduciendo: 'sonando', pausa: 'en pausa', detenido: 'detenido' }[d.estado] ?? '';
+  caja.setAttribute('aria-label', `En la PC ${estadoTxt}: ${d.titulo}${d.artista ? ', de ' + d.artista : ''}, en ${d.app || 'una app'}`);
 }
 
 // W1 (FR-011): cuotas de 5 h y 7 días que Claude Code da a la línea de estado; sin datos, el widget no aparece
@@ -687,8 +712,8 @@ $('#temp-cancelar').addEventListener('click', () => terminarTemporizador(true));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pintarTemporizador(); });
 
 reloj(); setInterval(reloj, 15000); pintarTemporizador(); pintarClima();
-if (REAL) demo.cuotas = null;   // en modo real nunca se muestran cuotas de demostración
-pintarCuotas();
+if (REAL) { demo.cuotas = null; demo.multimedia = null; }   // en modo real nunca se muestran datos de demostración
+pintarCuotas(); pintarSonando();
 metricas(); acciones(); pintarPanel(); hilos($('#telar-inicio'), 5); hilos($('#telar-claude'), 6); desarrollos(); panelSesion();
 if (ESTADO === 'emparejar') {
   mostrar('emparejar'); document.querySelector('.pestanas').hidden = true;

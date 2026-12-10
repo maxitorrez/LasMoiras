@@ -54,6 +54,33 @@ namespace Moiras {
 function Responder([string]$json) { [Console]::Out.WriteLine($json); [Console]::Out.Flush() }
 $bool = @{ $true = 'true'; $false = 'false' }
 
+# W6 (widgets-v1): sesion multimedia de Windows. WinRT desde PowerShell 5.1 con AsTask. La respuesta es ASCII:
+# todo caracter no ASCII sale como \uXXXX. Sin tapa: PowerShell 5.1 no proyecta el flujo WinRT de la miniatura
+# (Size vacio, sin conversion a Stream .NET ni a IInputStream; probado 2026-12-09).
+$script:media = $null
+function Iniciar-Media {
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $script:asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+  $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+  $script:media = Esperar ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+}
+function Esperar($op, [Type]$t) {
+  $task = $script:asTask.MakeGenericMethod($t).Invoke($null, @($op))
+  if (-not $task.Wait(1500)) { throw 'plazo' }
+  $task.Result
+}
+function Media-Json {
+  if ($null -eq $script:media) { Iniciar-Media }
+  $s = $script:media.GetCurrentSession()
+  if ($null -eq $s) { return '{"ok":true,"sesion":false}' }
+  $p = Esperar ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+  $i = $s.GetPlaybackInfo(); $tl = $s.GetTimelineProperties()
+  $o = [ordered]@{ ok = $true; sesion = $true; app = [string]$s.SourceAppUserModelId; titulo = [string]$p.Title; artista = [string]$p.Artist
+    estado = [string]$i.PlaybackStatus; pos = [math]::Round($tl.Position.TotalSeconds, 1); fin = [math]::Round($tl.EndTime.TotalSeconds, 1); tapa = $null }
+  $json = ConvertTo-Json $o -Compress
+  [regex]::Replace($json, '[^\x20-\x7E]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
+}
+
 while ($null -ne ($linea = [Console]::In.ReadLine())) {
   try {
     if ($linea -match '^tecla (17[3-9])$') {
@@ -62,6 +89,8 @@ while ($null -ne ($linea = [Console]::In.ReadLine())) {
       Responder ('{"ok":true,"silenciado":' + $bool[[Moiras.Mic]::Alternar()] + '}')
     } elseif ($linea -eq 'mic estado') {
       Responder ('{"ok":true,"silenciado":' + $bool[[Moiras.Mic]::Silenciado()] + '}')
+    } elseif ($linea -eq 'media') {
+      Responder (Media-Json)
     } else {
       Responder '{"ok":false,"error":"orden desconocida"}'
     }

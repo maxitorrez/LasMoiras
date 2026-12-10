@@ -159,6 +159,7 @@ export function crearServidor({ dispositivos, tokenHooks, registro, estado, alHo
         if (widgets && ruta === '/api/v1/estado/historial' && req.method === 'GET') return responder(200, { muestras: widgets.historial() });   // W3
         if (widgets && ruta === '/api/v1/clima' && req.method === 'GET') return responder(200, widgets.clima());   // W5
         if (widgets?.cuotas && ruta === '/api/v1/claude/cuotas' && req.method === 'GET') return responder(200, widgets.cuotas());   // W1
+        if (widgets?.multimedia && ruta === '/api/v1/multimedia' && req.method === 'GET') return responder(200, widgets.multimedia());   // W6
         const det = widgets?.detalle && req.method === 'GET' ? RUTA_DETALLE.exec(ruta) : null;   // W2 (T-24): solo ids con forma de UUID
         if (det) {
           const d = widgets.detalle(det[1]);

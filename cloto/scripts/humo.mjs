@@ -159,6 +159,9 @@ try {
   anotar('W3: historial con muestras de CPU y RAM', Array.isArray(hist.muestras) && hist.muestras.length > 0 && typeof hist.muestras.at(-1).ram === 'number', true);
   await new Promise((r) => setTimeout(r, 300));
   anotar('W5: sin internet el clima dice sinDatos', JSON.stringify(JSON.parse((await firmado({ ruta: '/api/v1/clima' })).cuerpo)), JSON.stringify({ ciudad: 'Buenos Aires', sinDatos: true }));
+  const med = await firmado({ ruta: '/api/v1/multimedia' });
+  const medJ = JSON.parse(med.cuerpo);
+  anotar('W6: multimedia responde (sinDatos o título)', med.status === 200 && (medJ.sinDatos === true || typeof medJ.titulo === 'string'), true);
   anotar('widgets.json creado con CABA', JSON.parse(readFileSync(join(datos, 'widgets.json'), 'utf8')).clima?.latitud, -34.6037);
   // M-1: sin confirmar en la PC, programa y url llegan marcados; teclas no
   anotar('M-1: web y atajos sin confirmar llevan confirmada:false', conPanel.acciones.filter((a) => a.tipo === 'programa' || a.tipo === 'url').every((a) => a.confirmada === false), true);
