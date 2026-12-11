@@ -37,11 +37,16 @@ export function interpretarCommit(salida) {
   return { hash: partes[0], asunto: limpio(partes[1], 80), fecha: partes[2] };
 }
 
+// R10-2 (revisión T-27): el .git/config de un proyecto puede decidir qué ejecuta git (gpg.program con
+// log.showSignature, core.fsmonitor, hooks). Las órdenes de W8 fijan esos valores en la línea de comandos,
+// que gana sobre cualquier archivo de configuración.
+export const GIT_SEGURO = Object.freeze(['-c', 'log.showSignature=false', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=NUL', '-c', 'gpg.program=false', '-c', 'core.sshCommand=false', '-c', 'protocol.allow=never']);
+
 /** Ejecuta un comando de lectura sin shell; nunca lanza: { codigo, salida }. */
 export function ejecutarLectura(exe, args, { cwd, plazoMs = 15_000 } = {}) {
   return new Promise((resolve) => {
     try {
-      execFile(exe, args, { cwd, shell: false, windowsHide: true, timeout: plazoMs, maxBuffer: 256 * 1024, encoding: 'utf8', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GH_PROMPT_DISABLED: '1' } },
+      execFile(exe, args, { cwd, shell: false, windowsHide: true, timeout: plazoMs, maxBuffer: 256 * 1024, encoding: 'utf8', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GH_PROMPT_DISABLED: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' } },
         (err, stdout) => resolve({ codigo: err ? (typeof err.code === 'number' ? err.code : 1) : 0, salida: stdout ?? '' }));
     } catch { resolve({ codigo: 1, salida: '' }); }
   });
@@ -57,11 +62,11 @@ export function crearGithub({ listar, ejecutar = ejecutarLectura, activo, ahora 
       const repos = [];
       for (const d of listar()) {
         const op = { cwd: d.carpeta };
-        const rem = await ejecutar('git', ['remote', 'get-url', 'origin'], op);
+        const rem = await ejecutar('git', [...GIT_SEGURO, 'remote', 'get-url', 'origin'], op);
         const repo = rem.codigo === 0 ? repoDeRemoto(rem.salida) : null;
         if (!repo) continue;
-        const c = await ejecutar('git', ['log', '-1', '--format=%h%x1f%s%x1f%cI'], op);
-        const s = await ejecutar('git', ['rev-list', '--count', '@{u}..HEAD'], op);
+        const c = await ejecutar('git', [...GIT_SEGURO, 'log', '-1', '--no-show-signature', '--format=%h%x1f%s%x1f%cI'], op);
+        const s = await ejecutar('git', [...GIT_SEGURO, 'rev-list', '--count', '@{u}..HEAD'], op);
         const ci = await ejecutar('gh', ['run', 'list', '-R', repo, '-L', '1', '--json', 'status,conclusion,workflowName,createdAt'], op);
         repos.push({
           id: d.id, repo,

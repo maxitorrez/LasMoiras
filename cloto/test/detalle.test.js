@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
-import { rutaTranscriptValida, leerDetalle } from '../src/sesiones/detalle.js';
+import { rutaTranscriptValida, leerDetalle, detalleSeguro } from '../src/sesiones/detalle.js';
 
 const SECRETO = 'TEXTO-DE-LA-CONVERSACION-NO-DEBE-SALIR';
 // Forma real (Claude Code 2.1.341): las claves de un mensaje del asistente; el contenido se reemplazó.
@@ -69,6 +69,20 @@ test('W2 leerDetalle: sin mensaje del asistente al final, líneas rotas o tipos 
   writeFileSync(r, asistente('claude-<script>', USAGE) + '\n');
   assert.equal(leerDetalle(r), null, 'el modelo solo puede tener caracteres de un id');
   assert.equal(leerDetalle(join(proyectos, 'no-existe.jsonl')), null);
+});
+
+// Revisión T-27, R10-9: la ruta se valida al recibir el hook y se vuelve a validar al leer (entre medio una
+// carpeta pudo cambiarse por una unión que sale de .claude\projects).
+test('R10-9: detalleSeguro revalida la ruta en el momento de leer', (t) => {
+  const { d, proyectos } = raiz(t);
+  const r = join(proyectos, 'P--X', 'x.jsonl');
+  writeFileSync(r, asistente('claude-opus-5-5', USAGE) + '\n');
+  assert.equal(detalleSeguro(r, { proyectos }).modelo, 'claude-opus-5-5');
+  const fuera = join(d, 'fuera.jsonl');
+  writeFileSync(fuera, asistente('claude-opus-5-5', USAGE) + '\n');
+  assert.equal(detalleSeguro(fuera, { proyectos }), null, 'fuera de .claude\\projects');
+  assert.equal(detalleSeguro(join(proyectos, 'P--X', '..', '..', '..', 'fuera.jsonl'), { proyectos }), null, 'con ..');
+  assert.equal(detalleSeguro(null, { proyectos }), null);
 });
 
 // Fixture real: el transcript de una sesión de esta PC, solo lectura (se comprueba que no cambia).

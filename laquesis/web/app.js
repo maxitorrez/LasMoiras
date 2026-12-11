@@ -240,7 +240,7 @@ function filaProceso(p, valor, cls = 'proceso') {
     const b = el('button', 'proceso-cerrar', 'Cerrar');
     b.setAttribute('aria-label', 'Cerrar ' + p.nombre);
     const c = procesosVista.conf.get(p.pid);
-    if (c && Date.now() < c.hasta) { b.classList.add('confirmar'); b.textContent = '¿Seguro?'; b.setAttribute('aria-label', 'Tocá de nuevo para cerrar ' + p.nombre); }
+    if (c && Date.now() < c.hasta) { b.classList.add('confirmar'); b.textContent = '¿Seguro?'; b.title = 'Cerrar ' + p.nombre; b.setAttribute('aria-label', 'Tocá de nuevo para cerrar ' + p.nombre); }
     b.addEventListener('click', () => cerrarProceso(p, b));
     li.append(b);
   } else {
@@ -298,18 +298,23 @@ async function cerrarProceso(p, b) {
     if (todosVista.datos) todosVista.datos.grupos = todosVista.datos.grupos.filter((g) => g.procesos.length);
     return repintarProcesos();
   }
+  // R10-3: el 1.er toque lleva el ref de la lista (pid + inicio); sin ref no se pide nada
+  if (!token && (typeof p.ref !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(p.ref))) { avisar('No se pudo: actualizá la lista'); return; }
   b.disabled = true;
-  const r = await Moiras.api('POST', '/api/v1/procesos/' + p.pid + '/cerrar', token ? { confirmacion: token } : {});
+  const r = await Moiras.api('POST', '/api/v1/procesos/' + p.pid + '/cerrar', token ? { confirmacion: token } : { ref: p.ref });
   b.disabled = false;
   if (c) { clearTimeout(c.t); procesosVista.conf.delete(p.pid); }
   const d = r.datos || {};
   if (r.status === 0 || !r.verificada) { avisar('No se pudo: la PC no respondió'); return repintarProcesos(); }
   if (r.status === 200 && d.resultado === 'requiere-confirmacion' && typeof d.confirmacion === 'string') {
+    // La PC dice qué proceso es ese pid ahora; si no es el de la lista, no se ofrece confirmar
+    if (d.nombre !== p.nombre) { avisar('No se pudo cerrar ' + p.nombre + ': ese proceso cambió'); pedirProcesos(); return; }
     procesosVista.conf.set(p.pid, { token: d.confirmacion, hasta: Date.now() + 5000, t: setTimeout(() => { procesosVista.conf.delete(p.pid); repintarProcesos(); }, 5000) });
     return repintarProcesos();
   }
   if (r.status === 200 && d.resultado === 'hecho') { Moiras.vibrar(15); avisar('Cerrado: ' + p.nombre); pedirProcesos(); if (!$('#todos').hidden) pedirTodos(); return; }
   const motivo = r.status === 200 && d.resultado === 'fallo' ? (d.detalle || 'falló')
+    : r.status === 409 && d.error === 'cambio' ? 'ese proceso cambió; actualizá la lista'
     : { 403: 'ese proceso está protegido', 404: 'ese proceso ya no existe', 409: 'la confirmación venció; tocá de nuevo', 429: 'demasiados toques seguidos' }[r.status] ?? 'respuesta inesperada (' + r.status + ')';
   avisar('No se pudo cerrar ' + p.nombre + ': ' + motivo);
   repintarProcesos();

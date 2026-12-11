@@ -1,6 +1,7 @@
 // W7 (FR-017, widgets-v1 §5c): estado de los servidores de Desarrollos (puerto en 127.0.0.1) y de los sitios
 // publicados de widgets.json. T-23: solo https a un host con nombre, sin seguir redirecciones, plazo de 5 s.
 import { readFileSync } from 'node:fs';
+import { lookup } from 'node:dns/promises';
 
 // Elegido por el Señor (2026-12-10): solo el Portfolio publicado
 export const SITIOS_POR_OMISION = Object.freeze([Object.freeze({ nombre: 'Portfolio publicado', url: 'https://maxitorrez.github.io/' })]);
@@ -16,10 +17,27 @@ export function urlSitioValida(texto) {
   try { u = new URL(texto); } catch { return false; }
   if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
   const h = u.hostname.toLowerCase();
-  if (!/^[a-z0-9.-]+$/.test(h) || !h.includes('.')) return false;
+  if (!/^[a-z0-9.-]+$/.test(h) || !h.includes('.') || h.endsWith('.')) return false;   // R10-5: «localhost.»
   if (h === 'localhost' || h.endsWith('.localhost') || /^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return false;
+  if (LOCALES.some((s) => h.endsWith(s))) return false;
   return true;
 }
+// R10-5 (revisión T-27): sufijos de red local o privada
+const LOCALES = ['.local', '.lan', '.internal', '.corp', '.home', '.home.arpa', '.intranet', '.private'];
+
+/** R10-5: ¿una dirección IP es de bucle, privada, enlace local, CGNAT o sin especificar? */
+export function direccionLocal(ip) {
+  let a = String(ip).toLowerCase();
+  const m4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a); if (m4) a = m4[1];
+  const p = a.split('.').map(Number);
+  if (p.length === 4 && p.every((x) => Number.isInteger(x) && x >= 0 && x <= 255)) {
+    return p[0] === 0 || p[0] === 10 || p[0] === 127 || (p[0] === 169 && p[1] === 254) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31)
+      || (p[0] === 192 && p[1] === 168) || (p[0] === 100 && p[1] >= 64 && p[1] <= 127) || p[0] >= 224;
+  }
+  if (!a.includes(':')) return true;   // ni IPv4 ni IPv6: ante la duda, local
+  return a === '::' || a === '::1' || /^fe[89ab]/.test(a) || /^f[cd]/.test(a) || /^ff/.test(a);
+}
+const resolverDns = (host) => lookup(host, { all: true, verbatim: true });
 
 /** `sitios` de widgets.json (solo lectura). Sin la clave o ilegible → por omisión; entradas inválidas se descartan. */
 export function leerSitios(ruta) {
@@ -36,10 +54,14 @@ export function leerSitios(ruta) {
 }
 
 /** Un sondeo: HEAD (GET si contesta 405), sin seguir redirecciones; < 400 = arriba. */
-export async function sondearWeb(url, { pedir = fetch, ahora = Date.now } = {}) {
+export async function sondearWeb(url, { pedir = fetch, ahora = Date.now, resolver = resolverDns } = {}) {
   if (!urlSitioValida(url)) return { estado: 'caido', codigo: null, ms: null };
   const t0 = ahora();
   try {
+    // R10-5: un nombre público que resuelve a la red local (p. ej. *.nip.io) no se pide. Riesgo residual: fetch
+    // vuelve a resolver (rebinding de DNS); el daño posible es un HEAD al 443 local y al teléfono solo llega el estado.
+    const dirs = await resolver(new URL(url).hostname);
+    if (!Array.isArray(dirs) || !dirs.length || dirs.some((d) => direccionLocal(d?.address))) return { estado: 'caido', codigo: null, ms: null };
     let r = await pedir(url, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(PLAZO_MS) });
     if (r.status === 405) r = await pedir(url, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(PLAZO_MS) });
     try { await r.body?.cancel?.(); } catch { /* el cuerpo no se lee */ }

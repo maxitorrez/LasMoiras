@@ -12,10 +12,37 @@ function Responder([string]$json) {
   [Console]::Out.WriteLine($a); [Console]::Out.Flush()
 }
 function Inicio($w) { if ($null -eq $w.CreationDate) { return $null }; [string]$w.CreationDate.ToUniversalTime().Ticks }
-function Datos($w) {
-  [ordered]@{ pid = [int]$w.ProcessId; nombre = [string]$w.Name; sesion = [int]$w.SessionId; inicio = (Inicio $w); cmd = $w.CommandLine; ruta = $w.ExecutablePath }
+$props = 'ProcessId', 'ParentProcessId', 'Name', 'SessionId', 'CommandLine', 'ExecutablePath', 'CreationDate'
+function Uno([int]$id) { Get-CimInstance Win32_Process -Filter "ProcessId=$id" -Property $props }
+
+# R10-1 / R10-4 (revision T-27): una foto de todos los procesos para conocer padre e hijos directos, y los
+# duenos de los puertos del ecosistema (HADES 5190, PanelAres 5320, Cloto 5330, Headroom 8787).
+function Foto {
+  $f = @{ porPid = @{}; hijos = @{}; escucha = @{} }
+  foreach ($w in @(Get-CimInstance Win32_Process -Property $props)) {
+    $f.porPid[[int]$w.ProcessId] = $w
+    $pp = [int]$w.ParentProcessId
+    if (-not $f.hijos.ContainsKey($pp)) { $f.hijos[$pp] = New-Object System.Collections.ArrayList }
+    [void]$f.hijos[$pp].Add($w)
+  }
+  try { foreach ($c in @(Get-NetTCPConnection -State Listen -LocalPort 5190, 5320, 5330, 8787 -ErrorAction Stop)) { $f.escucha[[int]$c.OwningProcess] = $true } } catch { }
+  $f
 }
-function Uno([int]$id) { Get-CimInstance Win32_Process -Filter "ProcessId=$id" -Property ProcessId, Name, SessionId, CommandLine, ExecutablePath, CreationDate }
+function Ligero($w, $foto) {
+  [ordered]@{ pid = [int]$w.ProcessId; nombre = [string]$w.Name; sesion = [int]$w.SessionId; cmd = $w.CommandLine; ruta = $w.ExecutablePath; escucha = [bool]$foto.escucha[[int]$w.ProcessId] }
+}
+function Datos($w, $foto) {
+  $d = Ligero $w $foto
+  $d.inicio = (Inicio $w)
+  # Padre e hijos directos; un pid de padre reutilizado (padre mas nuevo que el hijo) no cuenta
+  $fam = @()
+  $padre = $foto.porPid[[int]$w.ParentProcessId]
+  if ($null -ne $padre -and [int]$padre.ProcessId -ne [int]$w.ProcessId -and $null -ne $padre.CreationDate -and $null -ne $w.CreationDate -and $padre.CreationDate -le $w.CreationDate) { $fam += [pscustomobject](Ligero $padre $foto) }
+  $hs = $foto.hijos[[int]$w.ProcessId]
+  if ($null -ne $hs) { foreach ($h in $hs) { if ([int]$h.ProcessId -ne [int]$w.ProcessId -and $null -ne $h.CreationDate -and $null -ne $w.CreationDate -and $h.CreationDate -ge $w.CreationDate) { $fam += [pscustomobject](Ligero $h $foto) } } }
+  $d.familia = @($fam)
+  $d
+}
 
 function Lista {
   $perf = @(Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Property Name, IDProcess, PercentProcessorTime, WorkingSetPrivate |
@@ -23,19 +50,17 @@ function Lista {
   $sel = @($perf | Sort-Object PercentProcessorTime -Descending | Select-Object -First 5) + @($perf | Sort-Object WorkingSetPrivate -Descending | Select-Object -First 5)
   $porId = @{}
   foreach ($p in $sel) { $porId[[int]$p.IDProcess] = $p }
-  $filtro = ($porId.Keys | ForEach-Object { "ProcessId=$_" }) -join ' OR '
-  $wmi = @{}
-  if ($filtro) { foreach ($w in @(Get-CimInstance Win32_Process -Filter $filtro -Property ProcessId, Name, SessionId, CommandLine, ExecutablePath, CreationDate)) { $wmi[[int]$w.ProcessId] = $w } }
+  $foto = Foto
   $lista = @()
   foreach ($id in $porId.Keys) {
-    $w = $wmi[$id]; if ($null -eq $w) { continue }   # termino entre las dos lecturas
+    $w = $foto.porPid[$id]; if ($null -eq $w) { continue }   # termino entre las dos lecturas
     $p = $porId[$id]
-    $d = Datos $w
+    $d = Datos $w $foto
     $d.cpu = [math]::Round([double]$p.PercentProcessorTime / $cpus, 1)
     $d.ram = [long]$p.WorkingSetPrivate
     $lista += [pscustomobject]$d
   }
-  ConvertTo-Json -Compress -Depth 3 -InputObject ([ordered]@{ ok = $true; lista = @($lista) })
+  ConvertTo-Json -Compress -Depth 5 -InputObject ([ordered]@{ ok = $true; lista = @($lista) })
 }
 
 # Ver todos: los procesos de las sesiones de usuario (la sesion 0, servicios y sistema, no se lista)
@@ -45,14 +70,15 @@ function Todos {
     if ($p.IDProcess -gt 0 -and $p.Name -ne '_Total') { $perf[[int]$p.IDProcess] = $p }
   }
   $lista = @()
-  foreach ($w in @(Get-CimInstance Win32_Process -Filter 'SessionId<>0' -Property ProcessId, Name, SessionId, CommandLine, ExecutablePath, CreationDate)) {
+  $foto = Foto
+  foreach ($w in @($foto.porPid.Values | Where-Object { $_.SessionId -ne 0 })) {
     $p = $perf[[int]$w.ProcessId]; if ($null -eq $p) { continue }
-    $d = Datos $w
+    $d = Datos $w $foto
     $d.cpu = [math]::Round([double]$p.PercentProcessorTime / $cpus, 1)
     $d.ram = [long]$p.WorkingSetPrivate
     $lista += [pscustomobject]$d
   }
-  ConvertTo-Json -Compress -Depth 3 -InputObject ([ordered]@{ ok = $true; lista = @($lista) })
+  ConvertTo-Json -Compress -Depth 5 -InputObject ([ordered]@{ ok = $true; lista = @($lista) })
 }
 
 while ($null -ne ($linea = [Console]::In.ReadLine())) {
@@ -62,20 +88,30 @@ while ($null -ne ($linea = [Console]::In.ReadLine())) {
     } elseif ($linea -eq 'todos') {
       Responder (Todos)
     } elseif ($linea -match '^info (\d{1,7})$') {
-      $w = Uno ([int]$Matches[1])
+      $id = [int]$Matches[1]
+      $foto = Foto
+      $w = $foto.porPid[$id]
       if ($null -eq $w) { Responder '{"ok":true,"existe":false}' }
-      else { $d = Datos $w; $d.ok = $true; $d.existe = $true; Responder (ConvertTo-Json -Compress -InputObject $d) }
+      else { $d = Datos $w $foto; $d.ok = $true; $d.existe = $true; Responder (ConvertTo-Json -Compress -Depth 4 -InputObject $d) }
     } elseif ($linea -match '^cerrar (\d{1,7}) (\d{1,20})$') {
       $id = [int]$Matches[1]; $inicio = $Matches[2]
-      $w = Uno $id
-      if ($null -eq $w) { Responder '{"ok":false,"error":"no-existe"}' }
-      elseif ((Inicio $w) -ne $inicio) { Responder '{"ok":false,"error":"cambio"}' }
+      # R10-6: se abre el handle ANTES de comprobar el inicio y se cierra por ese mismo handle: mientras el
+      # handle esta abierto Windows no reutiliza el pid.
+      $p = $null
+      try { $p = Get-Process -Id $id -ErrorAction Stop } catch { }
+      if ($null -eq $p) { Responder '{"ok":false,"error":"no-existe"}' }
       else {
-        try { Stop-Process -Id $id -Force; Responder '{"ok":true}' }
-        catch {
-          if ($_.Exception.InnerException -is [System.ComponentModel.Win32Exception]) { Responder '{"ok":false,"error":"sin-permiso"}' }
-          else { Responder '{"ok":false,"error":"fallo-pc"}' }
-        }
+        try {
+          $null = $p.Handle
+          $w = Uno $id
+          if ($null -eq $w) { Responder '{"ok":false,"error":"no-existe"}' }
+          elseif ((Inicio $w) -ne $inicio) { Responder '{"ok":false,"error":"cambio"}' }
+          else { $p.Kill(); Responder '{"ok":true}' }
+        } catch {
+          $e = $_.Exception
+          while ($null -ne $e -and -not ($e -is [System.ComponentModel.Win32Exception])) { $e = $e.InnerException }
+          if ($null -ne $e) { Responder '{"ok":false,"error":"sin-permiso"}' } else { Responder '{"ok":false,"error":"fallo-pc"}' }
+        } finally { $p.Dispose() }
       }
     } else {
       Responder '{"ok":false,"error":"orden desconocida"}'

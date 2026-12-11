@@ -43,8 +43,16 @@ class ReglasWidgetsTest {
         assertTrue(ReglasPuente.solicitudPermitida("GET", "/api/v1/procesos/todos", null))
         assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/todos", "{}"))
         assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/procesos/todos/x", null))
-        assertTrue(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", "{}"))
+        // R10-3 (revisión T-27): el 1.er toque lleva el ref opaco de la lista (22 caracteres base64url); {} ya no
+        assertTrue(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", """{"ref":"MfmlWkoyQomLFaFru5PmzA"}"""))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", "{}"))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", """{"ref":"corto"}"""))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", """{"ref":"MfmlWkoyQomLFaFru5PmzA!"}"""))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", """{"ref":3}"""))
+        assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", """{"ref":"MfmlWkoyQomLFaFru5PmzA","confirmacion":"abcdefghijklmnop_-12"}"""))
         assertTrue(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", """{"confirmacion":"abcdefghijklmnop_-12"}"""))
+        // Las acciones de la botonera siguen admitiendo {}
+        assertTrue(ReglasPuente.solicitudPermitida("POST", "/api/v1/acciones/volumen-mas", "{}"))
         assertFalse(ReglasPuente.solicitudPermitida("GET", "/api/v1/procesos/1234/cerrar", null))
         assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", null))
         assertFalse(ReglasPuente.solicitudPermitida("POST", "/api/v1/procesos/1234/cerrar", """{"otra":1}"""))

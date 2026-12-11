@@ -1,7 +1,7 @@
 // W4 (FR-014, widgets-v1 §2 y §5b, T-25): los procesos que más CPU y RAM usan, y cerrar uno con doble toque.
 // Un ayudante PowerShell propio (procesos.ps1) contesta órdenes fijas. La línea de comandos y la ruta de cada
 // proceso solo deciden la exclusión: nunca salen de la PC.
-import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
+import { randomBytes, timingSafeEqual, createHash, createHmac } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 export const SCRIPT_PROCESOS = fileURLToPath(new URL('./procesos.ps1', import.meta.url));
@@ -12,7 +12,10 @@ const PID = /^\d{1,7}$/;
 const INICIO = /^\d{1,20}$/;
 
 // Sistema de Windows: nunca se cierran desde el teléfono (en minúsculas, sin «.exe»)
-const NOMBRES_SISTEMA = new Set(['system', 'idle', 'registry', 'memory compression', 'csrss', 'winlogon', 'wininit', 'smss', 'lsass', 'services', 'svchost', 'dwm', 'fontdrvhost', 'sihost', 'explorer']);
+// + consolas (su cierre tumba al proceso que la usa: R10-1), la terminal, Claude Code y el shell de Windows
+// (R10-7, decisión del Señor 2026-12-10)
+const NOMBRES_SISTEMA = new Set(['system', 'idle', 'registry', 'memory compression', 'csrss', 'winlogon', 'wininit', 'smss', 'lsass', 'services', 'svchost', 'dwm', 'fontdrvhost', 'sihost', 'explorer',
+  'conhost', 'openconsole', 'windowsterminal', 'claude', 'startmenuexperiencehost', 'shellexperiencehost', 'searchhost', 'runtimebroker', 'taskhostw']);
 // Ecosistema propio: Las Moiras (Cloto, vigilante, muestreador, ayudantes), HADES (y su escucha), PanelAres
 // y Headroom (proxy de Claude Code y su MCP; decisión del Señor, 2026-12-10)
 const MARCAS_PROTEGIDAS = ['\\desarrollos\\lasmoiras\\', '\\desarrollos\\proyectohades\\', '\\desarrollos\\panelares\\', '\\ares-desktop\\', '\\headroom-ai\\', '\\headroom.exe'];
@@ -37,27 +40,42 @@ export function esProtegido(p, { pidPropio }) {
   const cmd = typeof p.cmd === 'string' ? p.cmd : '';
   const ruta = typeof p.ruta === 'string' ? p.ruta : '';
   if (!cmd && !ruta) return true;   // otro usuario o elevado: no se sabe qué es
-  const texto = (cmd + '\n' + ruta).toLowerCase().replaceAll('/', '\\');
+  if (esEcosistema(p, pidPropio)) return true;
+  // R10-1: el padre o un hijo directo del ecosistema (su consola, el cmd que lo lanzó) tampoco se cierra.
+  // Solo contagia el ecosistema: los hijos de explorer (lo abierto desde el Inicio) siguen cerrables.
+  return Array.isArray(p.familia) && p.familia.some((f) => f && typeof f === 'object' && esEcosistema(f, pidPropio));
+}
+
+/** Cloto, HADES, PanelAres, Headroom: por pid, por puerto en escucha (R10-4) o por marca en la ruta. */
+function esEcosistema(p, pidPropio) {
+  if (p.pid === pidPropio || p.escucha === true) return true;
+  const texto = [p.cmd, p.ruta].filter((x) => typeof x === 'string').join('\n').toLowerCase().replaceAll('/', '\\').replace(/\\{2,}/g, '\\');
   return MARCAS_PROTEGIDAS.some((m) => texto.includes(m));
 }
 
+/** R10-3: identificador opaco de un proceso concreto (pid + instante de inicio), firmado con la clave de esta corrida. */
+export function refProceso(clave, pid, inicio) {
+  return createHmac('sha256', clave).update(`${pid}:${inicio}`).digest().subarray(0, 16).toString('base64url');
+}
+const REF = /^[A-Za-z0-9_-]{22}$/;
+const conRef = (x, p, clave) => (clave && typeof p.inicio === 'string' && INICIO.test(p.inicio) ? { ...x, ref: refProceso(clave, p.pid, p.inicio) } : x);
 const numero = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
 /** Respuesta del ayudante → { cpu: [5], ram: [5], ts } para el teléfono, o { sinDatos: true }. */
-export function normalizarProcesos(r, { pidPropio, ahora = Date.now() }) {
+export function normalizarProcesos(r, { pidPropio, ahora = Date.now(), clave }) {
   if (!r || typeof r !== 'object' || r.ok !== true || !Array.isArray(r.lista)) return { sinDatos: true };
   const vistos = new Map();
   for (const p of r.lista) {
     if (!p || !Number.isInteger(p.pid) || p.pid < 0 || p.pid > 9_999_999) continue;
     if (!numero(p.cpu) || !numero(p.ram) || typeof p.nombre !== 'string') continue;
     if (vistos.has(p.pid)) continue;
-    vistos.set(p.pid, {
+    vistos.set(p.pid, conRef({
       pid: p.pid, nombre: nombreLimpio(p.nombre),
       cpu: Math.round(Math.min(p.cpu, 100) * 10) / 10,
       ramMb: Math.round(p.ram / (1024 * 1024)),
       cerrable: !esProtegido(p, { pidPropio }),
       _ram: p.ram
-    });
+    }, p, clave));
   }
   const todos = [...vistos.values()];
   const sinInterno = ({ _ram, ...x }) => x;
@@ -71,7 +89,7 @@ export function normalizarProcesos(r, { pidPropio, ahora = Date.now() }) {
 const TOPE_TODOS = 500;
 
 /** «Ver todos» (decisión del Señor, 2026-12-10): procesos de la sesión del usuario agrupados por nombre. */
-export function normalizarTodos(r, { pidPropio, ahora = Date.now() }) {
+export function normalizarTodos(r, { pidPropio, ahora = Date.now(), clave }) {
   if (!r || typeof r !== 'object' || r.ok !== true || !Array.isArray(r.lista)) return { sinDatos: true };
   const grupos = new Map(); const vistos = new Set(); let n = 0;
   for (const p of r.lista) {
@@ -82,7 +100,7 @@ export function normalizarTodos(r, { pidPropio, ahora = Date.now() }) {
     const nombre = nombreLimpio(p.nombre);
     const g = grupos.get(nombre.toLowerCase()) ?? { nombre, ram: 0, cpu: 0, procesos: [] };
     g.ram += p.ram; g.cpu += Math.min(p.cpu, 100);
-    g.procesos.push({ pid: p.pid, nombre, cpu: Math.round(Math.min(p.cpu, 100) * 10) / 10, ramMb: Math.round(p.ram / 1048576), cerrable: !esProtegido(p, { pidPropio }), _ram: p.ram });
+    g.procesos.push(conRef({ pid: p.pid, nombre, cpu: Math.round(Math.min(p.cpu, 100) * 10) / 10, ramMb: Math.round(p.ram / 1048576), cerrable: !esProtegido(p, { pidPropio }), _ram: p.ram }, p, clave));
     grupos.set(nombre.toLowerCase(), g);
   }
   const lista = [...grupos.values()].sort((a, b) => b.ram - a.ram).map((g) => ({
@@ -99,8 +117,9 @@ export function normalizarTodos(r, { pidPropio, ahora = Date.now() }) {
  * @param {number} o.pidPropio                                         el pid de Cloto
  * @param {{anotar: Function}} o.registro
  */
-export function crearProcesos({ ayudante, activo = () => true, pidPropio, registro, ahora = Date.now, aleatorio = () => randomBytes(16).toString('base64url') }) {
+export function crearProcesos({ ayudante, activo = () => true, pidPropio, registro, ahora = Date.now, aleatorio = () => randomBytes(16).toString('base64url'), clave: claveRef = randomBytes(32) }) {
   let dato = { sinDatos: true };
+  let todosGuardado = null;   // R10-8: { ts, promesa }
   const tokens = new Map();   // `${dispositivo}\n${pid}` → { token, vence, inicio, nombre }
   const toques = new Map();
   const anotar = (dispositivo, detalle, resultado) => registro.anotar({ tipo: 'proceso', dispositivo, detalle, resultado });
@@ -115,15 +134,17 @@ export function crearProcesos({ ayudante, activo = () => true, pidPropio, regist
 
   function cuerpoValido(c) {
     if (c === null || typeof c !== 'object' || Array.isArray(c)) return false;
-    if (Object.keys(c).some((k) => k !== 'confirmacion')) return false;
-    return c.confirmacion === undefined || typeof c.confirmacion === 'string';
+    const k = Object.keys(c);
+    if (k.length !== 1) return false;   // R10-3: 1.er toque {ref}; 2.º toque {confirmacion}
+    if (k[0] === 'ref') return typeof c.ref === 'string' && REF.test(c.ref);
+    return k[0] === 'confirmacion' && typeof c.confirmacion === 'string';
   }
 
   async function pedirOrden(o) { try { return await ayudante.orden(o); } catch { return null; } }
 
   async function cerrar(pidTexto, cuerpo, dispositivo) {
     if (typeof pidTexto !== 'string' || !PID.test(pidTexto)) return { status: 404, cuerpo: { error: 'proceso-desconocido', mensaje: 'Proceso desconocido.' } };
-    if (!cuerpoValido(cuerpo)) return { status: 400, cuerpo: { error: 'cuerpo-invalido', mensaje: 'Solo se admite {} o {confirmacion}.' } };
+    if (!cuerpoValido(cuerpo)) return { status: 400, cuerpo: { error: 'cuerpo-invalido', mensaje: 'Solo se admite {ref} o {confirmacion}.' } };
     const pid = Number(pidTexto);
     const protegido = { status: 403, cuerpo: { error: 'protegido', mensaje: 'Ese proceso no se puede cerrar desde el teléfono.' } };
     if (pid === 0 || pid === 4 || pid === pidPropio) { anotar(dispositivo, String(pid), 'protegido'); return protegido; }
@@ -138,6 +159,11 @@ export function crearProcesos({ ayudante, activo = () => true, pidPropio, regist
         return { status: 404, cuerpo: { error: 'proceso-desconocido', mensaje: 'Ese proceso ya no existe.' } };
       }
       const nombre = nombreLimpio(r.nombre ?? '');
+      // R10-3: el pid tiene que seguir siendo el proceso que el Señor vio en la lista
+      if (!igual(refProceso(claveRef, pid, r.inicio), cuerpo.ref)) {
+        anotar(dispositivo, `${pid} ${nombre}`, 'cambio');
+        return { status: 409, cuerpo: { error: 'cambio', mensaje: 'Ese proceso cambió; actualizá la lista.' } };
+      }
       if (esProtegido(r, { pidPropio })) { anotar(dispositivo, `${pid} ${nombre}`, 'protegido'); return protegido; }
       const token = aleatorio(); const vence = ahora() + CONFIRMACION_MS;
       tokens.set(clave, { token, vence, inicio: r.inicio, nombre });   // un pedido nuevo invalida el anterior
@@ -160,11 +186,17 @@ export function crearProcesos({ ayudante, activo = () => true, pidPropio, regist
   return {
     async tick() {
       if (!activo()) return;
-      dato = normalizarProcesos(await pedirOrden('procesos'), { pidPropio, ahora: ahora() });
+      dato = normalizarProcesos(await pedirOrden('procesos'), { pidPropio, ahora: ahora(), clave: claveRef });
     },
     dato: () => dato,
-    /** «Ver todos»: solo a pedido del teléfono (lista abierta), nunca en el tick. */
-    todos: async () => normalizarTodos(await pedirOrden('todos'), { pidPropio, ahora: ahora() }),
+    /** «Ver todos»: solo a pedido del teléfono (lista abierta), nunca en el tick; guardado 2 s (R10-8). */
+    todos() {
+      const t = ahora();
+      if (!todosGuardado || t - todosGuardado.ts >= 2000) {
+        todosGuardado = { ts: t, promesa: pedirOrden('todos').then((r) => normalizarTodos(r, { pidPropio, ahora: t, clave: claveRef })) };
+      }
+      return todosGuardado.promesa;
+    },
     cerrar
   };
 }

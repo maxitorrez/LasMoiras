@@ -89,6 +89,16 @@ object ReglasPuente {
         return c is String && TOKEN_CONFIRMACION.matches(c)
     }
 
+    private val REF_PROCESO = Regex("""^[A-Za-z0-9_-]{22}$""")
+
+    /** W4 (revisión T-27, R10-3): 1.er toque {ref} con el ref opaco de la lista; 2.º toque {confirmacion}. */
+    fun cuerpoCerrarValido(cuerpo: String): Boolean {
+        val j = try { JSONObject(cuerpo) } catch (e: Exception) { return false }
+        val claves = j.keys().asSequence().toSet()
+        if (claves == setOf("ref")) return (j.opt("ref") as? String)?.let { REF_PROCESO.matches(it) } ?: false
+        return claves == setOf("confirmacion") && cuerpoAccionValido(cuerpo)
+    }
+
     private fun puertoServidorValido(p: Int) = p in 1024..65535 && p != 5330
 
     /** Puertos de servidores «listo» de una respuesta verificada de /api/v1/desarrollos (desarrollos v1 §4). */
@@ -125,7 +135,7 @@ object ReglasPuente {
         if (DECISION.matches(ruta)) return cuerpo != null && cuerpoDecisionValido(cuerpo)
         if (ACCION.matches(ruta)) return cuerpo != null && cuerpoAccionValido(cuerpo)
         // Cerrar un proceso (W4): el mismo doble toque que las acciones, {} o {confirmacion}
-        if (CERRAR_PROCESO.matches(ruta)) return cuerpo != null && cuerpoAccionValido(cuerpo)
+        if (CERRAR_PROCESO.matches(ruta)) return cuerpo != null && cuerpoCerrarValido(cuerpo)
         if (ruta == PANEL) return cuerpo != null && cuerpoPanelValido(cuerpo)
         // Acciones de un desarrollo: el cuerpo es exactamente {} (ningún dato viaja desde la interfaz)
         if (DES_ACCION.matches(ruta)) return cuerpo != null && (try { JSONObject(cuerpo).length() == 0 } catch (e: Exception) { false })

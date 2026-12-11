@@ -24,6 +24,12 @@ export function rutaTranscriptValida(ruta, { proyectos = PROYECTOS } = {}) {
   } catch { return null; }
 }
 
+/** R10-9 (revisión T-27): revalida la ruta justo antes de leer (entre el hook y la lectura pudo cambiar). */
+export function detalleSeguro(ruta, op) {
+  const v = rutaTranscriptValida(ruta, op);
+  return v ? leerDetalle(v) : null;
+}
+
 /** Lee los últimos 256 KiB y devuelve { modelo, contexto, salida, ts } del último mensaje del asistente principal, o null. */
 export function leerDetalle(ruta) {
   let texto;

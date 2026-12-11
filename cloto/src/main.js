@@ -13,7 +13,7 @@ import { leerCuotas } from './widgets/cuotas.js';
 import { crearMultimedia } from './widgets/multimedia.js';
 import { crearProcesos, SCRIPT_PROCESOS } from './widgets/procesos.js';
 import { crearHistorial } from './widgets/historial.js';
-import { rutaTranscriptValida, leerDetalle } from './sesiones/detalle.js';
+import { rutaTranscriptValida, detalleSeguro } from './sesiones/detalle.js';
 import { crearClima, leerConfigClima, obtenerJson, asegurarConfigWidgets } from './widgets/clima.js';
 import { crearPanel } from './acciones/panel.js';
 import { crearLogos } from './acciones/logos.js';
@@ -71,7 +71,7 @@ setInterval(() => { clima.tick(); }, 60_000).unref();
 const widgets = {
   historial: historial.lista, clima: clima.dato,
   cuotas: () => leerCuotas(RUTA_CUOTAS),   // W1 (FR-011): lo escribe pc/linea-estado.mjs
-  detalle: (id) => { const r = sesiones.transcriptDe(id); return r ? leerDetalle(r) : null; }   // W2 (FR-012)
+  detalle: (id) => { const r = sesiones.transcriptDe(id); return r ? detalleSeguro(r) : null; }   // W2 (FR-012); R10-9
 };
 const alContacto = () => { const antes = ultimoContacto; ultimoContacto = Date.now(); if (Date.now() - antes >= 60_000) clima.tick(); };
 const sesiones = crearSesiones({ validarRuta: (r) => rutaTranscriptValida(r) });   // W2: transcript confinado a .claude\projects

@@ -21,9 +21,9 @@ writeFileSync(join(datos, 'dispositivos.json'), JSON.stringify([
   { id: 'humo-2', nombre: 'humo revocado', serie: null, credencial: CRED_REVOCADA, creado: new Date().toISOString(), revocado: true }
 ]), 'utf8');
 
-function pedir({ puerto = PUERTO, metodo = 'GET', ruta, cabeceras = {}, cuerpo }) {
+function pedir({ puerto = PUERTO, metodo = 'GET', ruta, cabeceras = {}, cuerpo, plazo = 2000 }) {
   return new Promise((resolve) => {
-    const req = request({ host: '127.0.0.1', port: puerto, method: metodo, path: ruta, headers: { host: `127.0.0.1:${puerto}`, ...cabeceras }, timeout: 2000 }, (res) => {
+    const req = request({ host: '127.0.0.1', port: puerto, method: metodo, path: ruta, headers: { host: `127.0.0.1:${puerto}`, ...cabeceras }, timeout: plazo }, (res) => {
       let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve({ status: res.statusCode, cuerpo: d, headers: res.headers }));
     });
     req.on('error', (e) => resolve({ status: 'sin respuesta (' + e.code + ')', headers: {} }));
@@ -33,8 +33,10 @@ function pedir({ puerto = PUERTO, metodo = 'GET', ruta, cabeceras = {}, cuerpo }
   });
 }
 /** Pedido firmado como lo hace el teléfono. */
-async function firmado({ disp = 'humo-1', cred = CRED, metodo = 'GET', ruta = '/api/v1/estado', nonce = nuevoNonce(), ts = Date.now() } = {}) {
-  const r = await pedir({ metodo, ruta, cabeceras: { authorization: cabeceraAutorizacion(disp, cred, { metodo, ruta, ts, nonce }) } });
+async function firmado({ disp = 'humo-1', cred = CRED, metodo = 'GET', ruta = '/api/v1/estado', nonce = nuevoNonce(), ts = Date.now(), cuerpo, plazo } = {}) {
+  const cab = { authorization: cabeceraAutorizacion(disp, cred, { metodo, ruta, ts, nonce, ...(cuerpo ? { cuerpo } : {}) }) };
+  if (cuerpo) cab['content-type'] = 'application/json';
+  const r = await pedir({ metodo, ruta, cabeceras: cab, cuerpo, plazo });
   return { ...r, nonce };
 }
 
@@ -169,11 +171,15 @@ try {
   const pro = await firmado({ ruta: '/api/v1/procesos' });
   const proJ = JSON.parse(pro.cuerpo);
   anotar('W4: procesos responde (sinDatos o listas)', pro.status === 200 && (proJ.sinDatos === true || (Array.isArray(proJ.cpu) && Array.isArray(proJ.ram))), true);
-  const tod = await firmado({ ruta: '/api/v1/procesos/todos' });
+  // ~1 s por consulta (foto de procesos + puertos, R10-1/R10-4) y puede ir detrás de un tick: el teléfono espera 5 s
+  const tod = await firmado({ ruta: '/api/v1/procesos/todos', plazo: 5000 });
   const todJ = JSON.parse(tod.cuerpo);
   anotar('W4: «Ver todos» trae grupos reales sin rutas', tod.status === 200 && Array.isArray(todJ.grupos) && todJ.grupos.length > 0 && !tod.cuerpo.includes('Desarrollos'), true);
   anotar('W4: el propio Cloto figura en «Ver todos» sin botón', todJ.grupos?.flatMap((g) => g.procesos).find((p) => p.pid === hijo.pid)?.cerrable, false);
-  anotar('W4: cerrar el propio Cloto → 403 protegido', (await firmado({ metodo: 'POST', ruta: `/api/v1/procesos/${hijo.pid}/cerrar` })).status, 403);
+  const refCloto = todJ.grupos?.flatMap((g) => g.procesos).find((p) => p.pid === hijo.pid)?.ref;
+  anotar('W4: cada proceso de «Ver todos» trae ref opaco (R10-3)', /^[A-Za-z0-9_-]{22}$/.test(refCloto ?? ''), true);
+  anotar('W4: cerrar el propio Cloto → 403 protegido', (await firmado({ metodo: 'POST', ruta: `/api/v1/procesos/${hijo.pid}/cerrar`, cuerpo: JSON.stringify({ ref: refCloto }) })).status, 403);
+  anotar('W4: primer toque sin ref → 400 (R10-3)', (await firmado({ metodo: 'POST', ruta: `/api/v1/procesos/${hijo.pid}/cerrar`, cuerpo: '{}' })).status, 400);
   anotar('widgets.json creado con CABA', JSON.parse(readFileSync(join(datos, 'widgets.json'), 'utf8')).clima?.latitud, -34.6037);
   // M-1: sin confirmar en la PC, programa y url llegan marcados; teclas no
   anotar('M-1: web y atajos sin confirmar llevan confirmada:false', conPanel.acciones.filter((a) => a.tipo === 'programa' || a.tipo === 'url').every((a) => a.confirmada === false), true);

@@ -66,6 +66,12 @@ Base: catálogo de PhoneBox (README, 2026-12-09). Se toma la idea, no el código
 
 - **«Ver todos» (decisión del Señor, 2026-12-10, tras la primera prueba: el Bloc de notas y Cloto no entraban en el top 5):** botón en la tarjeta que abre una hoja con todos los procesos de las sesiones de usuario (la sesión 0 no se lista), agrupados por nombre y ordenados por RAM, con desplazamiento; un grupo de varios procesos se despliega y cada proceso se cierra por separado con el mismo doble toque. Se pide solo al abrir la hoja, con «Actualizar» y tras cerrar uno (orden `todos`, ruta `GET /api/v1/procesos/todos`, tope de 500 procesos); nunca en el sondeo.
 - **Headroom protegido (decisión del Señor, 2026-12-10):** el proxy de Claude Code y el MCP de Headroom (`\headroom-ai\`, `headroom.exe`) se muestran como «sistema».
+- **Cambios por la revisión de seguridad T-27 (2026-12-10; reemplazan lo anterior donde choquen):**
+  - **Protección por familia y por puerto (R10-1, R10-4):** el ayudante saca una foto de todos los procesos y agrega a cada uno `familia` (padre e hijos directos; un pid de padre reutilizado, más nuevo que el hijo, no cuenta) y `escucha` (dueño de 5190, 5320, 5330 u 8787). Es del ecosistema quien escucha en esos puertos, el pid de Cloto o quien tiene una marca de ruta (barras repetidas colapsadas). Un proceso con padre o hijo del ecosistema tampoco se cierra (así su `conhost` o el `cmd` que lo lanzó); los de sistema no contagian (lo abierto desde el Inicio, hijo de `explorer`, sigue cerrable).
+  - **Más nombres protegidos (R10-7, decisión del Señor):** `conhost`, `OpenConsole`, `WindowsTerminal`, `claude`, `StartMenuExperienceHost`, `ShellExperienceHost`, `SearchHost`, `RuntimeBroker`, `taskhostw`. `adb` queda cerrable.
+  - **Primer toque atado a la lista (R10-3):** cada proceso de las listas trae `ref` (22 caracteres, HMAC de pid + inicio con una clave nueva en cada arranque de Cloto; el inicio no sale). El 1.er toque manda `{ref}` (`{}` → 400); si el pid ya es otro proceso → 409 `cambio` sin token. El «¿Seguro?» solo aparece si el nombre que resolvió la PC coincide con el de la lista. `ReglasPuente` admite `{ref}` (22 base64url) o `{confirmacion}` para esta ruta.
+  - **Cierre por el mismo handle (R10-6):** el ayudante abre el proceso, comprueba el inicio y lo cierra con `Kill()` sobre ese handle (mientras está abierto Windows no reutiliza el pid).
+  - **«Ver todos» guardado 2 s (R10-8).** Cada orden tarda ~1 s (foto + puertos); el teléfono espera 5 s.
 
 ## 5c. Precisiones de construcción de la tanda 10d (2026-12-10)
 
@@ -74,6 +80,7 @@ Base: catálogo de PhoneBox (README, 2026-12-09). Se toma la idea, no el código
 - **W10 pendientes** (`cloto/src/widgets/pendientes.js`): de cada RESUMEN en curso (64 KiB como FR-008), la sección cuyo título es «Pendientes» (con o sin número), solo `- [ ]`; texto sin Markdown ni caracteres de control, ≤ 140; hasta 10 por proyecto y 60 en total; proyectos sin pendientes no se listan. Cada minuto, solo con teléfono activo.
 - **Intervalos ajustados en la prueba (2026-12-10):** sitios y pendientes cada **30 s** (no 1 min) y el teléfono pide la página 2 cada 10 s: con el intervalo de 1 min más el sondeo del teléfono, AC-035 y AC-037 (≤ 1 min) podían tardar ~100 s. Los sondeos locales y un `HEAD` a GitHub Pages cada 30 s son livianos.
 - **Pendientes es de solo lectura:** la casilla se marca en el RESUMEN, en la PC.
+- **Revisión T-27 (2026-12-10):** W7 rechaza punto final y sufijos locales (`.local`, `.lan`, `.internal`, `.corp`, `.home`, `.home.arpa`, `.intranet`, `.private`) y no pide nada si el nombre resuelve a una dirección local o privada (R10-5). W8 corre todo git con la configuración fijada por `-c` (`log.showSignature=false`, `core.fsmonitor=false`, `core.hooksPath=NUL`, `gpg.program=false`, `core.sshCommand=false`, `protocol.allow=never`), `--no-show-signature` en el log y `GIT_CONFIG_NOSYSTEM=1` (R10-2: un `.git/config` manipulado hacía ejecutar un programa).
 - **Tablero en dos páginas** con desplazamiento horizontal y marcas de página: 1) Procesos + Temporizador; 2) Sitios, GitHub y Pendientes. No caben cinco tarjetas legibles en 914×411.
 
 ## 6. Abierto
