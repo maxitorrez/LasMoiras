@@ -1,7 +1,7 @@
 // Paso 9 (backlog E6): medición de 24 h — AC-022, umbral de memoria de BR-009 y CPU de Cloto en reposo.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretarMeminfo, interpretarBateria, interpretarFoco, cpuEntre, resumir, filaCsv, CABECERA } from '../medir.mjs';
+import { interpretarMeminfo, interpretarBateria, interpretarFoco, cpuEntre, resumir, filaCsv, CABECERA, contarReinicios, cobertura, evaluarAc022 } from '../medir.mjs';
 
 // Salida real del moto g24 (2026-12-10): dumpsys meminfo --package ar.torres.moiras (recortada a lo que se lee)
 const MEMINFO = `Applications Memory Usage (in Kilobytes):
@@ -51,6 +51,50 @@ test('resumir: máximo, p95 y pendiente (MB por hora) por columna; nulos ignorad
   assert.equal(r.appMb.n, 60);
   assert.equal(r.clotoCpu.p95, 3);
   assert.equal(r.clotoCpu.mediana, 0.5);
+});
+
+// 2026-12-14: la 3.ª corrida mostró «salud p95 1» con 155 reinicios de Cloto en el día: el resumen debe contarlos.
+test('contarReinicios: cada cambio de pid de Cloto es un reinicio; los huecos sin pid no cuentan', () => {
+  const f = (clotoPid) => ({ clotoPid });
+  assert.equal(contarReinicios([f(10), f(10), f(10)]), 0);
+  assert.equal(contarReinicios([f(10), f(null), f(11), f(11), f(12)]), 2);
+  assert.equal(contarReinicios([f(null), f(10)]), 0, 'el primer pid visto no es un reinicio');
+  assert.equal(contarReinicios([]), 0);
+});
+
+test('cobertura: fracción del tiempo realmente muestreado; un hueco es > 2 intervalos sin fila', () => {
+  const cada = 60_000;
+  const seguidas = Array.from({ length: 61 }, (_, i) => ({ ts: i * cada }));
+  assert.deepEqual(cobertura(seguidas, cada), { cobertura: 1, huecos: 0 });
+  // 1 h con un salto de la fila del min 15 a la del 45: se pierden 29 min (el salto menos un intervalo normal) → 31/60
+  const conHueco = [...Array.from({ length: 16 }, (_, i) => ({ ts: i * cada })), ...Array.from({ length: 16 }, (_, i) => ({ ts: (45 + i) * cada }))];
+  const c = cobertura(conHueco, cada);
+  assert.equal(c.huecos, 1);
+  assert.equal(c.cobertura, 0.52);
+  assert.deepEqual(cobertura([], cada), { cobertura: 0, huecos: 0 });
+});
+
+test('resumir: con cadaMs agrega reinicios, cobertura y huecos', () => {
+  const filas = Array.from({ length: 3 }, (_, i) => ({ ts: i * 60_000, clotoPid: i === 2 ? 2 : 1 }));
+  const r = resumir(filas, ['clotoPid'], { cadaMs: 60_000 });
+  assert.equal(r.reinicios, 1);
+  assert.equal(r.cobertura, 1);
+  assert.equal(r.huecos, 0);
+});
+
+// AC-022 aprobado por el Señor el 2026-12-14: 8 h, cobertura ≥ 98 %, 0 reinicios, memoria plana, CPU de Cloto < 2 %
+test('evaluarAc022: aprueba solo si se cumplen todos los criterios y nombra cada falla', () => {
+  const bueno = {
+    horas: 8.1, cobertura: 0.995, reinicios: 0,
+    salud: { min: 1 }, enFrente: { min: 1 }, clotoCpu: { p95: 0.8 },
+    appMb: { pendientePorHora: -0.8 }, rendererMb: { pendientePorHora: 0.4 }, clotoMb: { pendientePorHora: 0.2 }
+  };
+  assert.deepEqual(evaluarAc022(bueno), { aprobado: true, motivos: [] });
+  const malo = { ...bueno, horas: 7.5, cobertura: 0.9, reinicios: 3, clotoCpu: { p95: 2 }, rendererMb: { pendientePorHora: 1.5 }, enFrente: { min: 0 } };
+  const r = evaluarAc022(malo);
+  assert.equal(r.aprobado, false);
+  for (const m of ['horas', 'cobertura', 'reinicios', 'clotoCpu', 'rendererMb', 'enFrente']) assert.ok(r.motivos.some((x) => x.startsWith(m)), m);
+  assert.equal(evaluarAc022({ ...bueno, appMb: { n: 0 } }).aprobado, false, 'sin datos no aprueba');
 });
 
 test('filaCsv: columnas en orden fijo, nulos vacíos, sin comas sueltas', () => {
