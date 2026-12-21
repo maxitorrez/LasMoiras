@@ -28,6 +28,7 @@ import { puertoAbierto, lanzarServidor, abrirVentanaServidor, abrirVentanaAccion
 import { crearAyudante, lanzarDesprendido } from './acciones/ayudante.js';
 import { crearAcciones, partesAccion } from './acciones/acciones.js';
 import { crearVigiaReverse, ejecutarAdb } from './adb/reverso.js';
+import { crearRelanzador, accionesAdb, ejecutarAdbSalida } from './adb/relanzar.js';
 import { crearEstadoPC } from './metricas/estado-pc.js';
 import { crearMuestreador } from './metricas/muestreador.js';
 import { crearSesiones } from './sesiones/sesiones.js';
@@ -168,5 +169,13 @@ srv.listen(PUERTO, '127.0.0.1', () => {
       avisar: (m) => { console.log(m); registro.anotar({ tipo: 'adb', detalle: m, resultado: 'info' }); }
     });
     vigia.iniciar();
+    // Si Android mata a Láquesis (p. ej. al actualizar el WebView), Cloto la vuelve a abrir.
+    const adbSalida = accionesAdb(ejecutarAdbSalida(rutaAdb()));
+    crearRelanzador({
+      series: () => seriesAdb(rutaAdb()),
+      vive: adbSalida.vive,
+      lanzar: adbSalida.lanzar,
+      avisar: (m) => { console.log(m); registro.anotar({ tipo: 'adb', detalle: m, resultado: 'info' }); }
+    }).iniciar();
   }
 });

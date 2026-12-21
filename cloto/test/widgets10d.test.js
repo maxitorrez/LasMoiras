@@ -254,7 +254,11 @@ test('W8 ejecutarLectura real: git de solo lectura sobre este repo (sin shell) y
   const r = await ejecutarLectura('git', ['log', '-1', '--format=%h%x1f%s%x1f%cI'], { cwd: repo });
   assert.equal(r.codigo, 0);
   assert.ok(interpretarCommit(r.salida), r.salida);
-  const sin = await ejecutarLectura('git', ['remote', 'get-url', 'origin'], { cwd: repo });
-  assert.notEqual(sin.codigo, 0, 'Las Moiras no tiene remoto');
+  // Desde 2026-12-14 Las Moiras tiene remoto: se compara con git directo en vez de suponerlo.
+  const origen = await ejecutarLectura('git', ['remote', 'get-url', 'origin'], { cwd: repo });
+  let esperado = '';
+  try { esperado = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: repo, encoding: 'utf8' }); } catch { esperado = null; }
+  if (esperado === null) assert.notEqual(origen.codigo, 0);
+  else assert.equal(origen.salida.trim(), esperado.trim());
   assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' }), antes);
 });
