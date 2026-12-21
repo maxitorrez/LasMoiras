@@ -1,7 +1,7 @@
 // Paso 9 (backlog E6): medición de 24 h — AC-022, umbral de memoria de BR-009 y CPU de Cloto en reposo.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretarMeminfo, interpretarBateria, interpretarFoco, cpuEntre, resumir, filaCsv, CABECERA, contarReinicios, cobertura, evaluarAc022 } from '../medir.mjs';
+import { interpretarMeminfo, interpretarBateria, interpretarFoco, paqueteFoco, cpuEntre, resumir, filaCsv, CABECERA, COLUMNAS, contarReinicios, cobertura, evaluarAc022, AC022 } from '../medir.mjs';
 
 // Salida real del moto g24 (2026-12-10): dumpsys meminfo --package ar.torres.moiras (recortada a lo que se lee)
 const MEMINFO = `Applications Memory Usage (in Kilobytes):
@@ -82,15 +82,16 @@ test('resumir: con cadaMs agrega reinicios, cobertura y huecos', () => {
   assert.equal(r.huecos, 0);
 });
 
-// AC-022 aprobado por el Señor el 2026-12-14: 8 h, cobertura ≥ 98 %, 0 reinicios, memoria plana, CPU de Cloto < 2 %
+// AC-022 aprobado por el Señor el 2026-12-14: 6 h (antes 8 h), cobertura ≥ 98 %, 0 reinicios, memoria plana, CPU de Cloto < 2 %
 test('evaluarAc022: aprueba solo si se cumplen todos los criterios y nombra cada falla', () => {
   const bueno = {
-    horas: 8.1, cobertura: 0.995, reinicios: 0,
+    horas: 6.1, cobertura: 0.995, reinicios: 0,
     salud: { min: 1 }, enFrente: { min: 1 }, clotoCpu: { p95: 0.8 },
     appMb: { pendientePorHora: -0.8 }, rendererMb: { pendientePorHora: 0.4 }, clotoMb: { pendientePorHora: 0.2 }
   };
+  assert.equal(AC022.horas, 6);
   assert.deepEqual(evaluarAc022(bueno), { aprobado: true, motivos: [] });
-  const malo = { ...bueno, horas: 7.5, cobertura: 0.9, reinicios: 3, clotoCpu: { p95: 2 }, rendererMb: { pendientePorHora: 1.5 }, enFrente: { min: 0 } };
+  const malo = { ...bueno, horas: 5.5, cobertura: 0.9, reinicios: 3, clotoCpu: { p95: 2 }, rendererMb: { pendientePorHora: 1.5 }, enFrente: { min: 0 } };
   const r = evaluarAc022(malo);
   assert.equal(r.aprobado, false);
   for (const m of ['horas', 'cobertura', 'reinicios', 'clotoCpu', 'rendererMb', 'enFrente']) assert.ok(r.motivos.some((x) => x.startsWith(m)), m);
@@ -102,4 +103,39 @@ test('filaCsv: columnas en orden fijo, nulos vacíos, sin comas sueltas', () => 
   const f = filaCsv({ hora: '2026-12-10T12:00:00.000Z', salud: 1, rendererMb: 69.3, appMb: null });
   assert.equal(f.split(',').length, CABECERA.split(',').length);
   assert.ok(f.startsWith('2026-12-10T12:00:00.000Z,1,'));
+});
+
+// 2026-12-21: la 4.ª corrida dio «horas 5.98 < 6» con 360 muestras cada 60 s: el lapso primero→último
+// (359 min) nunca llega a las horas pedidas. Con cadaMs, cada fila cubre su intervalo.
+test('resumir: con cadaMs, horas = lapso + un intervalo (360 filas cada 60 s = 6 h)', () => {
+  const filas = Array.from({ length: 360 }, (_, i) => ({ ts: i * 60_000, clotoPid: 1 }));
+  assert.equal(resumir(filas, [], { cadaMs: 60_000 }).horas, 6);
+  assert.equal(resumir(filas, []).horas, 5.98, 'sin cadaMs sigue siendo el lapso');
+  assert.equal(resumir([], [], { cadaMs: 60_000 }).horas, 0);
+});
+
+// 2026-12-21: Láquesis perdió el foco 279 de 360 muestras y el CSV no decía quién lo tenía.
+test('paqueteFoco: componente de la ventana con foco (forma real del g24)', () => {
+  assert.equal(paqueteFoco('  mCurrentFocus=Window{1 u0 com.android.launcher3/com.android.launcher3.Launcher}\n'), 'com.android.launcher3/com.android.launcher3.Launcher');
+  assert.equal(paqueteFoco('  mCurrentFocus=Window{9b67a7f u0 ar.torres.moiras/ar.torres.moiras.MainActivity}\n'), 'ar.torres.moiras/ar.torres.moiras.MainActivity');
+  assert.equal(paqueteFoco('  mCurrentFocus=Window{2 u0 NotificationShade}\n'), 'NotificationShade');
+  assert.equal(paqueteFoco('  mCurrentFocus=null\n'), 'null');
+  assert.equal(paqueteFoco(''), null, 'sin respuesta de adb');
+});
+
+test('foco: columna nueva al final del CSV (las anteriores no cambian de lugar)', () => {
+  assert.equal(COLUMNAS.at(-1), 'foco');
+  assert.equal(COLUMNAS.indexOf('clotoPid'), 10);
+  assert.ok(filaCsv({ foco: 'com.android.launcher3/com.android.launcher3.Launcher' }).endsWith(',com.android.launcher3/com.android.launcher3.Launcher'));
+});
+
+test('resumir: focosAjenos cuenta quién tuvo el foco cuando no fue Láquesis', () => {
+  const filas = [
+    { ts: 0, enFrente: 1, foco: 'ar.torres.moiras/ar.torres.moiras.MainActivity' },
+    { ts: 60_000, enFrente: 0, foco: 'com.android.launcher3/com.android.launcher3.Launcher' },
+    { ts: 120_000, enFrente: 0, foco: 'com.android.launcher3/com.android.launcher3.Launcher' },
+    { ts: 180_000, enFrente: 0, foco: 'null' },
+    { ts: 240_000, enFrente: null, foco: null }
+  ];
+  assert.deepEqual(resumir(filas, [], { cadaMs: 60_000 }).focosAjenos, { 'com.android.launcher3/com.android.launcher3.Launcher': 2, null: 1 });
 });

@@ -3,13 +3,13 @@
 // Solo lee: Cloto por /api/v1/salud y sus procesos por CIM; el teléfono por adb (dumpsys). Sin capturas de
 // pantalla (decisión del Señor, 2026-12-10): AC-022 se mide con salud + Láquesis en primer plano + renderizador vivo.
 // Escribe solo en %LOCALAPPDATA%\LasMoiras\medicion\.
-// Uso: node pc/medir.mjs [--horas 24] [--serie ZT322SDJS9] [--cada 60]
+// Uso: node pc/medir.mjs [--horas 6] [--serie ZT322SDJS9] [--cada 60]
 import { execFile } from 'node:child_process';
 import { appendFileSync, writeFileSync, mkdirSync, existsSync, readFileSync, unlinkSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const COLUMNAS = ['hora', 'salud', 'enFrente', 'clotoMb', 'clotoCpu', 'ayudantesMb', 'appMb', 'rendererMb', 'bateria', 'tempC', 'clotoPid'];
+export const COLUMNAS = ['hora', 'salud', 'enFrente', 'clotoMb', 'clotoCpu', 'ayudantesMb', 'appMb', 'rendererMb', 'bateria', 'tempC', 'clotoPid', 'foco'];
 export const CABECERA = COLUMNAS.join(',');
 const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -41,6 +41,16 @@ export function interpretarFoco(texto) {
   const m = /mCurrentFocus=(.*)/.exec(String(texto));
   if (!m) return null;
   return /\sar\.torres\.moiras\//.test(m[1]) ? 1 : 0;
+}
+
+/** `dumpsys window` → componente de la ventana con foco ('paquete/actividad', nombre de ventana o 'null'); null sin respuesta. */
+export function paqueteFoco(texto) {
+  const m = /mCurrentFocus=(.*)/.exec(String(texto));
+  if (!m) return null;
+  const v = m[1].trim();
+  if (v === 'null') return 'null';
+  // Window{<id> u0 <componente>}
+  return /^Window\{\S+ u\d+ (.+)\}$/.exec(v)?.[1] ?? v;
 }
 
 /** % de un hilo usado entre dos lecturas de tiempo de CPU (100 ns) y reloj (ms). */
@@ -89,15 +99,20 @@ export function cobertura(filas, cadaMs) {
 /** Resumen por columna de las filas medidas; con cadaMs agrega reinicios, cobertura y huecos. */
 export function resumir(filas, columnas, { cadaMs } = {}) {
   const ts = filas.map((f) => f.ts);
-  const r = { muestras: filas.length, horas: filas.length ? r2((Math.max(...ts) - Math.min(...ts)) / 3_600_000) : 0 };
+  // Con cadaMs cada fila cubre su intervalo: N filas cada 60 s abarcan N min, no N − 1 (corrida 2026-12-15)
+  const lapso = filas.length ? Math.max(...ts) - Math.min(...ts) + (cadaMs ?? 0) : 0;
+  const r = { muestras: filas.length, horas: r2(lapso / 3_600_000) };
   if (cadaMs) Object.assign(r, { reinicios: contarReinicios(filas) }, cobertura(filas, cadaMs));
-  for (const c of columnas) if (c !== 'clotoPid') r[c] = estadistica(filas.map((f) => ({ t: f.ts, y: f[c] })), ts);
+  const ajenos = {};
+  for (const f of filas) if (f.enFrente === 0 && f.foco) ajenos[f.foco] = (ajenos[f.foco] ?? 0) + 1;
+  if (Object.keys(ajenos).length) r.focosAjenos = ajenos;
+  for (const c of columnas) if (c !== 'clotoPid' && c !== 'foco') r[c] = estadistica(filas.map((f) => ({ t: f.ts, y: f[c] })), ts);
   return r;
 }
 
-// AC-022 (aprobado por el Señor el 2026-12-14): 8 h sin tocarlo, cobertura ≥ 98 %, 0 reinicios de Cloto,
+// AC-022 (aprobado por el Señor el 2026-12-14; bajado de 8 h a 6 h el mismo día): 6 h sin tocarlo, cobertura ≥ 98 %, 0 reinicios de Cloto,
 // salud y foco siempre 1, memoria sin tendencia a subir (≤ 1 MB/h) y CPU de Cloto p95 < 2 %.
-export const AC022 = { horas: 8, cobertura: 0.98, pendienteMaxMbH: 1, cpuP95Max: 2 };
+export const AC022 = { horas: 6, cobertura: 0.98, pendienteMaxMbH: 1, cpuP95Max: 2 };
 
 export function evaluarAc022(r) {
   const motivos = [];
@@ -193,7 +208,7 @@ async function principal() {
     ]);
     const actual = pc ? { cpu100ns: pc.cpu100ns, ts, pid: pc.pid } : null;
     const f = {
-      ts, hora: new Date(ts).toISOString(), salud: ok, enFrente: interpretarFoco(foco ?? ''),
+      ts, hora: new Date(ts).toISOString(), salud: ok, enFrente: interpretarFoco(foco ?? ''), foco: paqueteFoco(foco ?? ''),
       clotoMb: pc?.clotoMb ?? null, ayudantesMb: pc?.ayudantesMb ?? null,
       clotoCpu: previo && actual && previo.pid === actual.pid ? cpuEntre(previo, actual) : null,
       ...interpretarMeminfo(mem ?? ''), ...interpretarBateria(bat ?? ''),
