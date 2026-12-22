@@ -21,7 +21,7 @@ Formato: ID · requerimiento · objetivo · entrada/acción · esperado. Estado 
 | TC-016 | AC-016 | «Silenciar mic» | Micrófono predeterminado silenciado |
 | TC-017 | AC-017 | ID de acción inexistente | 404, registrado, nada ejecutado |
 | TC-018..021 | AC-018..021 | Desarrollos: orden, Claude Code, sin servidor registrado, servidor ya corriendo | Según AC |
-| TC-022/023 | AC-022/023 | 6 h con `node pc/medir.mjs` (por omisión 6 h); matar el renderizador | `ac022.aprobado: true` en el resumen JSON (cobertura ≥ 98 %, 0 reinicios, memoria ≤ 1 MB/h, CPU p95 < 2 %); vuelve ≤ 10 s |
+| TC-022/023 | AC-022/023 | 6 h con `node pc/medir.mjs` (por omisión 6 h); matar el renderizador | `ac022.aprobado: true` en el resumen JSON (cobertura ≥ 98 %, 0 reinicios, memoria ≤ 1 MB/h, CPU p95 < 2 %); vuelve ≤ 10 s. **TC-022 dispensado por el Señor (2026-12-22), no se repite** |
 
 ## Seguridad (SEC, de `docs/security/threat-model.md`)
 | SEC | T | Prueba |

@@ -11,7 +11,7 @@ Skill: `tdd-testing-validation`. Todo comportamiento nuevo entra por RED → GRE
 | Contrato | Fixtures **reales** de los hooks de Claude Code 2.1.337 capturados de una sesión (no inventados) | — | `/hooks/v1/*` acepta los JSON que Claude manda y responde el formato que Claude lee |
 | Ataque (seguridad) | SEC-01..34 en `node:test` + guion `curl` + página web hostil local | WebView: CSP, `textContent`, navegación bloqueada | Cada amenaza T-01..T-18 con ≥1 prueba |
 | E2E real | Claude Code real con los hooks instalados en una carpeta de prueba (como `pruebas/e2e-permiso/`) | El e22 real por USB | Permiso pedido por Claude → suena el e22 → aprobar → el comando corre; responder en la terminal cierra la tarjeta |
-| No funcionales | Arranque < 2 s; CPU de Cloto en reposo < 2 % de un hilo | Memoria del WebView medida 8 h + 31,6 h previas (define el umbral de BR-009); reinicio del renderizador < 10 s (AC-023); 6 h sin intervención (AC-022, cambiado de 24 h a 8 h y luego a 6 h el 2026-12-14) | |
+| No funcionales | Arranque < 2 s; CPU de Cloto en reposo < 2 % de un hilo | Memoria del WebView medida 8 h + 31,6 h previas (define el umbral de BR-009); reinicio del renderizador < 10 s (AC-023); 6 h sin intervención (AC-022, cambiado de 24 h a 8 h y luego a 6 h el 2026-12-14; dispensado por el Señor el 2026-12-22) | |
 | Accesibilidad | — | Contraste medido con herramienta; TalkBack anuncia estados | WCAG 2.2 AA |
 
 ## Reglas para este proyecto
